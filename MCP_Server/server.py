@@ -1143,6 +1143,715 @@ def set_track_volume(ctx: Context, track_index: int, value: float) -> str:
         logger.error(f"Error setting track volume: {str(e)}")
         return f"Error setting track volume: {str(e)}"
 
+@mcp.tool()
+def set_reverb_amount(ctx: Context, track_index: int, device_index: int, amount: float) -> str:
+    """
+    Set the reverb amount/wet level for a reverb device.
+    
+    Parameters:
+    - track_index: The index of the track containing the reverb device
+    - device_index: The index of the reverb device on the track
+    - amount: Reverb amount/wet level (0.0 to 1.0)
+    """
+    try:
+        ableton = get_ableton_connection()
+        
+        # Get device info to determine reverb type
+        device_info = ableton.send_command("get_device_parameters", {
+            "track_index": track_index,
+            "device_index": device_index
+        })
+        
+        device_name = device_info.get('device_name', '').lower()
+        
+        # Common reverb parameter names across different reverb devices
+        reverb_params = [
+            'Dry/Wet', 'Mix', 'Wet', 'Amount', 'Reverb Amount', 
+            'Wet Level', 'Output', 'Send Amount'
+        ]
+        
+        # Try to find the appropriate reverb parameter
+        param_name = None
+        for param in device_info.get('parameters', []):
+            if param['name'] in reverb_params:
+                param_name = param['name']
+                break
+        
+        if not param_name:
+            return f"Could not find reverb amount parameter in device '{device_info.get('device_name', 'Unknown')}'"
+        
+        result = ableton.send_command("set_device_parameter", {
+            "track_index": track_index,
+            "device_index": device_index,
+            "parameter_name": param_name,
+            "value": amount
+        })
+        
+        return f"Set {param_name} to {amount:.2f} on {result.get('device_name', 'reverb device')}"
+    except Exception as e:
+        logger.error(f"Error setting reverb amount: {str(e)}")
+        return f"Error setting reverb amount: {str(e)}"
+
+@mcp.tool()
+def set_delay_time(ctx: Context, track_index: int, device_index: int, time_ms: float) -> str:
+    """
+    Set the delay time for a delay device.
+    
+    Parameters:
+    - track_index: The index of the track containing the delay device
+    - device_index: The index of the delay device on the track
+    - time_ms: Delay time in milliseconds
+    """
+    try:
+        ableton = get_ableton_connection()
+        
+        # Get device info to determine delay type
+        device_info = ableton.send_command("get_device_parameters", {
+            "track_index": track_index,
+            "device_index": device_index
+        })
+        
+        # Common delay time parameter names
+        delay_time_params = [
+            'Time', 'Delay Time', 'Left Time', 'Right Time', 
+            'Delay', 'Time L', 'Time R', '1 Time', '2 Time'
+        ]
+        
+        # Find the delay time parameter
+        param_name = None
+        param_info = None
+        for param in device_info.get('parameters', []):
+            if param['name'] in delay_time_params:
+                param_name = param['name']
+                param_info = param
+                break
+        
+        if not param_name:
+            return f"Could not find delay time parameter in device '{device_info.get('device_name', 'Unknown')}'"
+        
+        # Convert milliseconds to the parameter's range (usually 0-1 normalized)
+        # Most delay devices use normalized values, so we need to map ms to 0-1
+        # This is an approximation - actual mapping depends on the specific device
+        max_delay_ms = 2000  # Assume max 2 seconds for most delays
+        normalized_value = min(time_ms / max_delay_ms, 1.0)
+        
+        # If the parameter has specific min/max, use those
+        if param_info:
+            param_range = param_info['max'] - param_info['min']
+            normalized_value = param_info['min'] + (normalized_value * param_range)
+        
+        result = ableton.send_command("set_device_parameter", {
+            "track_index": track_index,
+            "device_index": device_index,
+            "parameter_name": param_name,
+            "value": normalized_value
+        })
+        
+        return f"Set {param_name} to {time_ms}ms on {result.get('device_name', 'delay device')}"
+    except Exception as e:
+        logger.error(f"Error setting delay time: {str(e)}")
+        return f"Error setting delay time: {str(e)}"
+
+@mcp.tool()
+def set_filter_cutoff(ctx: Context, track_index: int, device_index: int, frequency: float) -> str:
+    """
+    Set the cutoff frequency for a filter device.
+    
+    Parameters:
+    - track_index: The index of the track containing the filter device
+    - device_index: The index of the filter device on the track
+    - frequency: Cutoff frequency in Hz (20-20000)
+    """
+    try:
+        ableton = get_ableton_connection()
+        
+        # Get device info to determine filter type
+        device_info = ableton.send_command("get_device_parameters", {
+            "track_index": track_index,
+            "device_index": device_index
+        })
+        
+        # Common filter cutoff parameter names
+        cutoff_params = [
+            'Frequency', 'Cutoff', 'Freq', 'Filter Freq', 'Cutoff Freq',
+            'LowPass Freq', 'HighPass Freq', 'Cutoff Frequency'
+        ]
+        
+        # Find the cutoff parameter
+        param_name = None
+        param_info = None
+        for param in device_info.get('parameters', []):
+            if param['name'] in cutoff_params:
+                param_name = param['name']
+                param_info = param
+                break
+        
+        if not param_name:
+            return f"Could not find filter cutoff parameter in device '{device_info.get('device_name', 'Unknown')}'"
+        
+        # Convert frequency to the parameter's range
+        # Most filters use logarithmic scaling from ~20Hz to 20kHz
+        import math
+        
+        # Clamp frequency to reasonable range
+        frequency = max(20, min(frequency, 20000))
+        
+        # Convert to normalized value (0-1) using logarithmic scaling
+        log_freq = math.log10(frequency)
+        log_min = math.log10(20)  # 20 Hz
+        log_max = math.log10(20000)  # 20 kHz
+        normalized_value = (log_freq - log_min) / (log_max - log_min)
+        
+        # Map to parameter's actual range
+        if param_info:
+            param_range = param_info['max'] - param_info['min']
+            final_value = param_info['min'] + (normalized_value * param_range)
+        else:
+            final_value = normalized_value
+        
+        result = ableton.send_command("set_device_parameter", {
+            "track_index": track_index,
+            "device_index": device_index,
+            "parameter_name": param_name,
+            "value": final_value
+        })
+        
+        return f"Set {param_name} to {frequency}Hz on {result.get('device_name', 'filter device')}"
+    except Exception as e:
+        logger.error(f"Error setting filter cutoff: {str(e)}")
+        return f"Error setting filter cutoff: {str(e)}"
+
+@mcp.tool()
+def set_macro_control(ctx: Context, track_index: int, device_index: int, macro_number: int, value: float) -> str:
+    """
+    Set a macro control value on a device (like Instrument/Audio Effect Rack).
+    
+    Parameters:
+    - track_index: The index of the track containing the device
+    - device_index: The index of the device on the track
+    - macro_number: The macro number (1-8)
+    - value: The macro value (0.0 to 1.0)
+    """
+    try:
+        if macro_number < 1 or macro_number > 8:
+            return "Error: Macro number must be between 1 and 8"
+        
+        ableton = get_ableton_connection()
+        
+        # Macro parameters are typically named "Macro 1", "Macro 2", etc.
+        macro_name = f"Macro {macro_number}"
+        
+        result = ableton.send_command("set_device_parameter", {
+            "track_index": track_index,
+            "device_index": device_index,
+            "parameter_name": macro_name,
+            "value": value
+        })
+        
+        return f"Set {macro_name} to {value:.2f} on {result.get('device_name', 'device')}"
+    except Exception as e:
+        logger.error(f"Error setting macro control: {str(e)}")
+        return f"Error setting macro control: {str(e)}"
+
+@mcp.tool()
+def get_common_parameters(ctx: Context, track_index: int, device_index: int) -> Dict[str, Any]:
+    """
+    Get commonly used parameters for a device, categorized by type.
+    
+    Parameters:
+    - track_index: The index of the track containing the device
+    - device_index: The index of the device on the track
+    
+    Returns:
+    - Dictionary with categorized parameters
+    """
+    try:
+        ableton = get_ableton_connection()
+        
+        device_info = ableton.send_command("get_device_parameters", {
+            "track_index": track_index,
+            "device_index": device_index
+        })
+        
+        # Categorize parameters by common types
+        categories = {
+            "volume_mix": [],
+            "filter": [],
+            "modulation": [],
+            "time_based": [],
+            "macros": [],
+            "other": []
+        }
+        
+        # Parameter categorization keywords
+        category_keywords = {
+            "volume_mix": ['volume', 'gain', 'level', 'mix', 'dry/wet', 'wet', 'amount', 'output'],
+            "filter": ['frequency', 'cutoff', 'freq', 'resonance', 'q', 'filter'],
+            "modulation": ['lfo', 'envelope', 'mod', 'vibrato', 'tremolo', 'chorus', 'flanger'],
+            "time_based": ['time', 'delay', 'rate', 'sync', 'tempo', 'attack', 'decay', 'release'],
+            "macros": ['macro']
+        }
+        
+        # Categorize each parameter
+        for param in device_info.get('parameters', []):
+            param_name_lower = param['name'].lower()
+            categorized = False
+            
+            for category, keywords in category_keywords.items():
+                if any(keyword in param_name_lower for keyword in keywords):
+                    categories[category].append(param)
+                    categorized = True
+                    break
+            
+            if not categorized:
+                categories["other"].append(param)
+        
+        return {
+            "device_name": device_info.get('device_name'),
+            "device_class": device_info.get('device_class'),
+            "device_type": device_info.get('device_type'),
+            "categories": categories
+        }
+    except Exception as e:
+        logger.error(f"Error getting common parameters: {str(e)}")
+        return {"error": f"Error getting common parameters: {str(e)}"}
+
+@mcp.tool()
+def set_parameter_by_type(ctx: Context, track_index: int, device_index: int, 
+                         parameter_type: str, value: float) -> str:
+    """
+    Set a parameter by its common type (e.g., 'reverb', 'delay', 'cutoff', 'resonance').
+    
+    Parameters:
+    - track_index: The index of the track containing the device
+    - device_index: The index of the device on the track
+    - parameter_type: Type of parameter ('reverb', 'delay', 'cutoff', 'resonance', 'mix', etc.)
+    - value: The parameter value (0.0 to 1.0 for most parameters)
+    """
+    try:
+        ableton = get_ableton_connection()
+        
+        # Get device parameters
+        device_info = ableton.send_command("get_device_parameters", {
+            "track_index": track_index,
+            "device_index": device_index
+        })
+        
+        # Parameter type mappings
+        type_mappings = {
+            'reverb': ['dry/wet', 'mix', 'wet', 'amount', 'reverb amount'],
+            'delay': ['dry/wet', 'mix', 'wet', 'feedback', 'delay amount'],
+            'cutoff': ['frequency', 'cutoff', 'freq', 'filter freq'],
+            'resonance': ['resonance', 'q', 'emphasis'],
+            'mix': ['dry/wet', 'mix', 'blend'],
+            'volume': ['volume', 'gain', 'level', 'output'],
+            'drive': ['drive', 'gain', 'distortion', 'overdrive'],
+            'rate': ['rate', 'speed', 'frequency', 'lfo rate'],
+            'depth': ['depth', 'amount', 'intensity']
+        }
+        
+        parameter_type_lower = parameter_type.lower()
+        if parameter_type_lower not in type_mappings:
+            available_types = list(type_mappings.keys())
+            return f"Unknown parameter type '{parameter_type}'. Available types: {', '.join(available_types)}"
+        
+        # Find matching parameter
+        param_name = None
+        for param in device_info.get('parameters', []):
+            param_name_lower = param['name'].lower()
+            if any(keyword in param_name_lower for keyword in type_mappings[parameter_type_lower]):
+                param_name = param['name']
+                break
+        
+        if not param_name:
+            return f"Could not find '{parameter_type}' parameter in device '{device_info.get('device_name', 'Unknown')}'"
+        
+        result = ableton.send_command("set_device_parameter", {
+            "track_index": track_index,
+            "device_index": device_index,
+            "parameter_name": param_name,
+            "value": value
+        })
+        
+        return f"Set {parameter_type} ({param_name}) to {value:.2f} on {result.get('device_name', 'device')}"
+    except Exception as e:
+        logger.error(f"Error setting parameter by type: {str(e)}")
+        return f"Error setting parameter by type: {str(e)}"
+
+@mcp.tool()
+def apply_device_preset(ctx: Context, track_index: int, device_index: int, preset_name: str) -> str:
+    """
+    Apply a preset configuration to a device with common parameter combinations.
+    
+    Parameters:
+    - track_index: The index of the track containing the device
+    - device_index: The index of the device on the track
+    - preset_name: Name of the preset ('warm_reverb', 'short_delay', 'low_pass_filter', etc.)
+    """
+    try:
+        ableton = get_ableton_connection()
+        
+        # Define preset configurations
+        presets = {
+            # Reverb presets
+            'warm_reverb': {
+                'description': 'Warm, medium-sized reverb',
+                'parameters': [
+                    {'type': 'reverb', 'value': 0.4},
+                    {'name': 'Room Size', 'value': 0.6},
+                    {'name': 'Damping', 'value': 0.3}
+                ]
+            },
+            'hall_reverb': {
+                'description': 'Large hall reverb',
+                'parameters': [
+                    {'type': 'reverb', 'value': 0.6},
+                    {'name': 'Room Size', 'value': 0.9},
+                    {'name': 'Damping', 'value': 0.2}
+                ]
+            },
+            'plate_reverb': {
+                'description': 'Classic plate reverb',
+                'parameters': [
+                    {'type': 'reverb', 'value': 0.5},
+                    {'name': 'Room Size', 'value': 0.4},
+                    {'name': 'Damping', 'value': 0.7}
+                ]
+            },
+            
+            # Delay presets
+            'short_delay': {
+                'description': 'Short slapback delay',
+                'parameters': [
+                    {'type': 'delay', 'value': 0.3},
+                    {'name': 'Time', 'value': 0.1},  # ~100ms
+                    {'name': 'Feedback', 'value': 0.2}
+                ]
+            },
+            'echo_delay': {
+                'description': 'Medium echo delay',
+                'parameters': [
+                    {'type': 'delay', 'value': 0.4},
+                    {'name': 'Time', 'value': 0.25},  # ~250ms
+                    {'name': 'Feedback', 'value': 0.4}
+                ]
+            },
+            'long_delay': {
+                'description': 'Long atmospheric delay',
+                'parameters': [
+                    {'type': 'delay', 'value': 0.5},
+                    {'name': 'Time', 'value': 0.5},  # ~500ms
+                    {'name': 'Feedback', 'value': 0.6}
+                ]
+            },
+            
+            # Filter presets
+            'low_pass_filter': {
+                'description': 'Warm low-pass filter',
+                'parameters': [
+                    {'type': 'cutoff', 'value': 0.6},  # ~2kHz
+                    {'type': 'resonance', 'value': 0.3}
+                ]
+            },
+            'high_pass_filter': {
+                'description': 'Clean high-pass filter',
+                'parameters': [
+                    {'type': 'cutoff', 'value': 0.2},  # ~200Hz
+                    {'type': 'resonance', 'value': 0.1}
+                ]
+            },
+            'resonant_filter': {
+                'description': 'High resonance filter sweep',
+                'parameters': [
+                    {'type': 'cutoff', 'value': 0.4},
+                    {'type': 'resonance', 'value': 0.8}
+                ]
+            },
+            
+            # Distortion presets
+            'warm_drive': {
+                'description': 'Warm tube-like overdrive',
+                'parameters': [
+                    {'type': 'drive', 'value': 0.4},
+                    {'type': 'mix', 'value': 0.6}
+                ]
+            },
+            'heavy_distortion': {
+                'description': 'Heavy distortion',
+                'parameters': [
+                    {'type': 'drive', 'value': 0.8},
+                    {'type': 'mix', 'value': 0.9}
+                ]
+            },
+            
+            # Modulation presets
+            'subtle_chorus': {
+                'description': 'Subtle chorus effect',
+                'parameters': [
+                    {'type': 'rate', 'value': 0.3},
+                    {'type': 'depth', 'value': 0.4},
+                    {'type': 'mix', 'value': 0.3}
+                ]
+            },
+            'fast_tremolo': {
+                'description': 'Fast tremolo effect',
+                'parameters': [
+                    {'type': 'rate', 'value': 0.7},
+                    {'type': 'depth', 'value': 0.6}
+                ]
+            }
+        }
+        
+        if preset_name.lower() not in presets:
+            available_presets = list(presets.keys())
+            return f"Unknown preset '{preset_name}'. Available presets: {', '.join(available_presets)}"
+        
+        preset = presets[preset_name.lower()]
+        results = []
+        
+        # Apply each parameter in the preset
+        for param_config in preset['parameters']:
+            try:
+                if 'type' in param_config:
+                    # Use parameter type mapping
+                    result = set_parameter_by_type(
+                        ctx, track_index, device_index, 
+                        param_config['type'], param_config['value']
+                    )
+                    results.append(result)
+                elif 'name' in param_config:
+                    # Use direct parameter name
+                    result = ableton.send_command("set_device_parameter", {
+                        "track_index": track_index,
+                        "device_index": device_index,
+                        "parameter_name": param_config['name'],
+                        "value": param_config['value']
+                    })
+                    results.append(f"Set {param_config['name']} to {param_config['value']:.2f}")
+            except Exception as param_error:
+                results.append(f"Warning: Could not set {param_config.get('type', param_config.get('name', 'unknown'))}: {str(param_error)}")
+        
+        success_count = len([r for r in results if not r.startswith('Warning')])
+        return f"Applied '{preset_name}' preset ({preset['description']}). {success_count}/{len(preset['parameters'])} parameters set successfully.\n" + "\n".join(results)
+    
+    except Exception as e:
+        logger.error(f"Error applying device preset: {str(e)}")
+        return f"Error applying device preset: {str(e)}"
+
+@mcp.tool()
+def get_available_presets(ctx: Context) -> Dict[str, Any]:
+    """
+    Get a list of all available device presets with descriptions.
+    
+    Returns:
+    - Dictionary with preset categories and descriptions
+    """
+    presets = {
+        "reverb": {
+            "warm_reverb": "Warm, medium-sized reverb",
+            "hall_reverb": "Large hall reverb", 
+            "plate_reverb": "Classic plate reverb"
+        },
+        "delay": {
+            "short_delay": "Short slapback delay",
+            "echo_delay": "Medium echo delay",
+            "long_delay": "Long atmospheric delay"
+        },
+        "filter": {
+            "low_pass_filter": "Warm low-pass filter",
+            "high_pass_filter": "Clean high-pass filter", 
+            "resonant_filter": "High resonance filter sweep"
+        },
+        "distortion": {
+            "warm_drive": "Warm tube-like overdrive",
+            "heavy_distortion": "Heavy distortion"
+        },
+        "modulation": {
+            "subtle_chorus": "Subtle chorus effect",
+            "fast_tremolo": "Fast tremolo effect"
+        }
+    }
+    
+    return {
+        "presets": presets,
+        "total_presets": sum(len(category) for category in presets.values()),
+        "categories": list(presets.keys())
+    }
+
+@mcp.tool()
+def search_device_parameters(ctx: Context, track_index: int, device_index: int, search_term: str) -> Dict[str, Any]:
+    """
+    Search for device parameters by name or keyword.
+    
+    Parameters:
+    - track_index: The index of the track containing the device
+    - device_index: The index of the device on the track
+    - search_term: Term to search for in parameter names
+    
+    Returns:
+    - Dictionary with matching parameters
+    """
+    try:
+        ableton = get_ableton_connection()
+        
+        device_info = ableton.send_command("get_device_parameters", {
+            "track_index": track_index,
+            "device_index": device_index
+        })
+        
+        search_term_lower = search_term.lower()
+        matching_params = []
+        
+        for param in device_info.get('parameters', []):
+            param_name_lower = param['name'].lower()
+            if search_term_lower in param_name_lower:
+                matching_params.append(param)
+        
+        return {
+            "device_name": device_info.get('device_name'),
+            "search_term": search_term,
+            "matches_found": len(matching_params),
+            "matching_parameters": matching_params
+        }
+    except Exception as e:
+        logger.error(f"Error searching device parameters: {str(e)}")
+        return {"error": f"Error searching device parameters: {str(e)}"}
+
+@mcp.tool()
+def get_parameter_suggestions(ctx: Context, track_index: int, device_index: int) -> Dict[str, Any]:
+    """
+    Get intelligent parameter suggestions based on device type and common use cases.
+    
+    Parameters:
+    - track_index: The index of the track containing the device
+    - device_index: The index of the device on the track
+    
+    Returns:
+    - Dictionary with suggested parameters and their purposes
+    """
+    try:
+        ableton = get_ableton_connection()
+        
+        device_info = ableton.send_command("get_device_parameters", {
+            "track_index": track_index,
+            "device_index": device_index
+        })
+        
+        device_name = device_info.get('device_name', '').lower()
+        device_class = device_info.get('device_class', '').lower()
+        
+        suggestions = {
+            "essential": [],
+            "creative": [],
+            "advanced": []
+        }
+        
+        # Device-specific suggestions
+        device_suggestions = {
+            # Reverb devices
+            'reverb': {
+                'essential': ['dry/wet', 'room size', 'decay time'],
+                'creative': ['pre delay', 'damping', 'diffusion'],
+                'advanced': ['early reflections', 'chorus', 'spin']
+            },
+            # Delay devices  
+            'delay': {
+                'essential': ['dry/wet', 'time', 'feedback'],
+                'creative': ['filter freq', 'filter type', 'ping pong'],
+                'advanced': ['repitch', 'gate', 'ducking']
+            },
+            # Filter devices
+            'filter': {
+                'essential': ['frequency', 'resonance', 'type'],
+                'creative': ['drive', 'env amount', 'lfo amount'],
+                'advanced': ['morph', 'shaper', 'lfo rate']
+            },
+            # Compressor devices
+            'compressor': {
+                'essential': ['ratio', 'threshold', 'attack', 'release'],
+                'creative': ['knee', 'makeup', 'dry/wet'],
+                'advanced': ['lookahead', 'peak/rms', 'env']
+            },
+            # EQ devices
+            'eq': {
+                'essential': ['1 frequency a', '2 frequency a', '3 frequency a'],
+                'creative': ['1 gain a', '2 gain a', '3 gain a'],
+                'advanced': ['1 resonance a', '2 resonance a', '3 resonance a']
+            }
+        }
+        
+        # Find matching device type
+        matched_type = None
+        for device_type, keywords in {
+            'reverb': ['reverb'],
+            'delay': ['delay', 'echo'],
+            'filter': ['filter', 'autofilter'],
+            'compressor': ['compressor', 'limiter'],
+            'eq': ['eq', 'equalizer']
+        }.items():
+            if any(keyword in device_name or keyword in device_class for keyword in keywords):
+                matched_type = device_type
+                break
+        
+        # Get suggestions for matched device type
+        if matched_type and matched_type in device_suggestions:
+            type_suggestions = device_suggestions[matched_type]
+            
+            # Find actual parameters that match suggestions
+            for category, suggested_names in type_suggestions.items():
+                for suggested_name in suggested_names:
+                    for param in device_info.get('parameters', []):
+                        param_name_lower = param['name'].lower()
+                        if suggested_name in param_name_lower:
+                            suggestions[category].append({
+                                'parameter': param,
+                                'purpose': f"Controls {suggested_name} - {_get_parameter_purpose(suggested_name)}"
+                            })
+                            break
+        
+        # If no specific suggestions, provide general ones
+        if not any(suggestions.values()):
+            common_params = ['dry/wet', 'mix', 'amount', 'level', 'gain', 'frequency', 'time']
+            for param in device_info.get('parameters', []):
+                param_name_lower = param['name'].lower()
+                for common_param in common_params:
+                    if common_param in param_name_lower:
+                        suggestions['essential'].append({
+                            'parameter': param,
+                            'purpose': f"Controls {common_param}"
+                        })
+                        break
+        
+        return {
+            "device_name": device_info.get('device_name'),
+            "device_type": matched_type or 'unknown',
+            "suggestions": suggestions,
+            "total_suggestions": sum(len(cat) for cat in suggestions.values())
+        }
+    except Exception as e:
+        logger.error(f"Error getting parameter suggestions: {str(e)}")
+        return {"error": f"Error getting parameter suggestions: {str(e)}"}
+
+def _get_parameter_purpose(param_name: str) -> str:
+    """Get a description of what a parameter does"""
+    purposes = {
+        'dry/wet': 'blend between original and processed signal',
+        'mix': 'blend between original and processed signal', 
+        'room size': 'size of the reverb space',
+        'decay time': 'how long the reverb lasts',
+        'time': 'delay time or rate of modulation',
+        'feedback': 'amount of signal fed back into the delay',
+        'frequency': 'cutoff frequency of the filter',
+        'resonance': 'emphasis at the cutoff frequency',
+        'ratio': 'amount of compression applied',
+        'threshold': 'level where compression starts',
+        'attack': 'how quickly the effect responds',
+        'release': 'how quickly the effect stops',
+        'gain': 'boost or cut in volume/frequency',
+        'amount': 'intensity of the effect'
+    }
+    return purposes.get(param_name, 'controls an aspect of the effect')
+
 # Main execution
 def main():
     """Run the MCP server"""
