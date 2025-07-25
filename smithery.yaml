@@ -1,0 +1,22 @@
+# Smithery configuration file: https://smithery.ai/docs/config#smitheryyaml
+name: "AbletonMCP Enhanced"
+description: "Control Ableton Live with AI assistants through the Model Context Protocol"
+author: "Youssef Hemimy"
+license: "MIT"
+repository: "https://github.com/itsuzef/ableton-mcp"
+version: "1.0.0"
+
+startCommand:
+  type: stdio
+  configSchema:
+    # JSON Schema defining the configuration options for the MCP.
+    type: object
+    properties: {}
+  commandFunction:
+    # A JS function that produces the CLI command based on the given config to start the MCP on stdio.
+    |-
+    (config) => ({
+      command: 'python',
+      args: ['-m', 'MCP_Server.cli', 'server']
+    })
+  exampleConfig: {}
