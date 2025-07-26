@@ -1855,14 +1855,8 @@ def _get_parameter_purpose(param_name: str) -> str:
 # Main execution
 def main():
     """Run the MCP server"""
-    import os
-    
-    # Get host and port from environment variables (set by CLI)
-    host = os.environ.get("MCP_HOST", "127.0.0.1")
-    port = int(os.environ.get("MCP_PORT", "8000"))
-    
-    # Start the server
-    mcp.serve(host=host, port=port)
+    # Use the modern FastMCP API with transport parameter
+    mcp.run(transport="stdio")
 
 if __name__ == "__main__":
     main()
