@@ -254,7 +254,8 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                                  "create_clip", "add_notes_to_clip", "set_clip_name", 
                                  "set_tempo", "fire_clip", "stop_clip",
                                  "start_playback", "stop_playback", "load_browser_item", "create_return_track", "set_send_level", "set_track_volume",
-                                 "set_device_parameter", "set_eq_band", "set_eq_global", "apply_eq_preset"]:
+                                 "set_device_parameter", "set_eq_band", "set_eq_global", "apply_eq_preset",
+                                 "set_track_monitoring", "set_track_input_routing", "set_sidechain_routing"]:
                 # Use a thread-safe approach with a response queue
                 response_queue = queue.Queue()
                 
@@ -346,6 +347,20 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                             track_index = params.get("track_index", 0)
                             value = params.get("value", 0.0)
                             result = self._set_track_volume(track_index, value)
+                        elif command_type == "set_track_monitoring":
+                            track_index = params.get("track_index", 0)
+                            monitoring_state = params.get("monitoring_state", "Auto")
+                            result = self._set_track_monitoring(track_index, monitoring_state)
+                        elif command_type == "set_track_input_routing":
+                            track_index = params.get("track_index", 0)
+                            input_type = params.get("input_type", "")
+                            input_channel = params.get("input_channel", None)
+                            result = self._set_track_input_routing(track_index, input_type, input_channel)
+                        elif command_type == "set_sidechain_routing":
+                            track_index = params.get("track_index", 0)
+                            device_index = params.get("device_index", 0)
+                            sidechain_track_index = params.get("sidechain_track_index", 0)
+                            result = self._set_sidechain_routing(track_index, device_index, sidechain_track_index)
                         
                         # Put the result in the queue
                         response_queue.put({"status": "success", "result": result})
@@ -395,6 +410,19 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                 track_index = params.get("track_index", 0)
                 device_index = params.get("device_index", 0)
                 response["result"] = self._get_device_parameters(track_index, device_index)
+            elif command_type == "get_track_monitoring":
+                track_index = params.get("track_index", 0)
+                response["result"] = self._get_track_monitoring(track_index)
+            elif command_type == "get_track_input_routing":
+                track_index = params.get("track_index", 0)
+                response["result"] = self._get_track_input_routing(track_index)
+            elif command_type == "get_sidechain_routing":
+                track_index = params.get("track_index", 0)
+                device_index = params.get("device_index", 0)
+                response["result"] = self._get_sidechain_routing(track_index, device_index)
+            elif command_type == "get_track_routing_info":
+                track_index = params.get("track_index", 0)
+                response["result"] = self._get_track_routing_info(track_index)
             else:
                 response["status"] = "error"
                 response["message"] = "Unknown command: " + command_type
