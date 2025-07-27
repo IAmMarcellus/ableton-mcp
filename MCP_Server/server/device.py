@@ -10,7 +10,7 @@ from ..utils import _get_parameter_purpose
 
 # Add the project root to sys.path to import constants
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
-from constants import PARAMETER_CATEGORIES, ESSENTIAL_KEYWORDS, MODULATION_KEYWORDS, EFFECTS_KEYWORDS, FILTER_KEYWORDS, PARAMETER_SUGGESTIONS_STRUCTURE, DEVICE_SUGGESTIONS, DEVICE_TYPE_KEYWORDS
+from constants import PARAMETER_CATEGORIES, ESSENTIAL_KEYWORDS, MODULATION_KEYWORDS, EFFECTS_KEYWORDS, FILTER_KEYWORDS, PARAMETER_SUGGESTIONS_STRUCTURE, DEVICE_SUGGESTIONS, DEVICE_TYPE_KEYWORDS, REVERB_PARAM_NAMES
 
 logger = logging.getLogger("AbletonMCPServer")
 
@@ -267,13 +267,15 @@ def set_reverb_amount(ctx: Context, track_index: int, device_index: int, amount:
         if "error" in device_info:
             return f"Error getting device info: {device_info['error']}"
         
-        # Look for common reverb parameter names
-        reverb_param_names = ["dry/wet", "wet", "mix", "amount", "level"]
+        # Look for common reverb parameter names in order of priority
+        # Prioritize dry/wet and mix controls over other parameters
+        reverb_param_names = REVERB_PARAM_NAMES
         target_param = None
         
-        for param in device_info.get("parameters", []):
-            param_name_lower = param["name"].lower()
-            for reverb_name in reverb_param_names:
+        # Search for parameters in priority order
+        for reverb_name in reverb_param_names:
+            for param in device_info.get("parameters", []):
+                param_name_lower = param["name"].lower()
                 if reverb_name in param_name_lower:
                     target_param = param
                     break

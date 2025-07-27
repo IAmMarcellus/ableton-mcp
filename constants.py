@@ -13,6 +13,9 @@ MODULATION_KEYWORDS = ["lfo", "env", "envelope", "mod", "rate", "depth"]
 EFFECTS_KEYWORDS = ["reverb", "delay", "chorus", "flanger", "phaser", "distortion"]
 FILTER_KEYWORDS = ["filter", "freq", "frequency", "cutoff", "resonance", "q"]
 
+# Device-specific parameter name priorities
+REVERB_PARAM_NAMES = ["dry/wet", "mix", "wet", "amount", "level"]
+
 # Parameter Suggestions Structure
 PARAMETER_SUGGESTIONS_STRUCTURE = {
     "essential": [],
