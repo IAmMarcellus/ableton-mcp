@@ -111,6 +111,12 @@ PATH_TO_YOUR_ENVIRONMENT/bin/ableton-mcp server
 
 Replace `PATH_TO_YOUR_ENVIRONMENT` as explained above.
 
+#### Step 6 (Development Only): Run on Save
+
+1. In settings change your *Marketplace Extension Gallery Service URL* to `https://marketplace.visualstudio.com/_apis/public/gallery` and your *Marketplace Gallery Item URL* to `https://marketplace.visualstudio.com/items`
+2. Install the [Run on Save](https://marketplace.visualstudio.com/items?itemName=pucelle.run-on-save) extension from the marketplace
+
+
 #### For Other AI Tools:
 
 Any AI tool that supports MCP can be connected by pointing it to the `ableton-mcp server` command in your environment.

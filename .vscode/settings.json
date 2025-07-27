@@ -1,0 +1,12 @@
+{
+    "runOnSave.commands": [
+      {
+        "match": ".*\\.py$",
+        "command": "ableton-mcp install --force",
+        "runIn": "terminal",
+        "runningStatusMessage": "Updating Ableton remote script...",
+        "finishStatusMessage": "Remote script updated!",
+        "workingDirectoryAsCWD": true
+      }
+    ]
+}

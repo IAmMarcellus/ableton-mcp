@@ -8,6 +8,10 @@ import threading
 import time
 import traceback
 import math
+import os
+from typing import Tuple
+import subprocess
+import platform
 
 # Change queue import for Python 2
 try:
@@ -15,9 +19,53 @@ try:
 except ImportError:
     import queue  # Python 3
 
+# Copied from MCP_Server/utils.py because this file gets copied into Ableton
+def get_ableton_connection_details(port: int = 9877) -> Tuple[str, int]:
+    """Get the appropriate host and port for Ableton connection based on environment
+    
+    Args:
+        port: The port to use (default: 9877)
+        
+    Returns:
+        Tuple of (host, port) - host will be localhost for standard environments,
+        or the WSL host IP for Windows environments connecting to WSL
+    """
+    import socket
+    import platform
+    
+    # Check if we're running on Windows (where Ableton Live runs)
+    if platform.system() == "Windows":
+        # When Ableton runs on Windows, it needs to connect to the MCP server in WSL
+        # Try common WSL IP addresses
+        potential_hosts = [
+            "172.25.64.1",    # Your specific WSL gateway
+            "172.20.240.1",   # Common WSL2 gateway
+            "172.16.0.1",     # Another common WSL2 gateway
+            "localhost"       # Fallback
+        ]
+        
+        # Test connectivity to find the working host
+        for host in potential_hosts:
+            try:
+                # Quick connection test
+                sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                sock.settimeout(1)  # 1 second timeout
+                result = sock.connect_ex((host, port))
+                sock.close()
+                if result == 0:  # Connection successful
+                    return host, port
+            except Exception:
+                continue
+        
+        # If no connection works, return the most likely candidate
+        return "172.25.64.1", port
+    else:
+        # Running on Linux/WSL - use localhost
+        return "localhost", port
+
+
 # Constants for socket communication
-DEFAULT_PORT = 9877
-HOST = "localhost"
+HOST, DEFAULT_PORT = get_ableton_connection_details()
 
 def create_instance(c_instance):
     """Create and return the AbletonMCP script instance"""

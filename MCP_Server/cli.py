@@ -11,6 +11,7 @@ import os
 import platform
 from typing import List, Optional
 import importlib.metadata
+import socket
 
 from .server import mcp, main as server_main
 
@@ -107,9 +108,15 @@ def find_ableton_script_path() -> Optional[str]:
     # WSL paths
     uname = platform.uname().release.lower()
     if "standard-wsl" in uname:
-        print("WSL detected");
+        print("WSL detected")
         possible_paths.extend([
-            "/mnt/c/Users/Marcellus/AppData/Roaming/Ableton/Live 12.2.1/Preferences/User Remote Scripts",
+            # "/mnt/c/Users/Marcellus/AppData/Roaming/Ableton/Live 12.2.1/Preferences/User Remote Scripts",
+            "/mnt/c/ProgramData/Ableton/Live 12 Suite/Resources/MIDI Remote Scripts",
+            "/mnt/c/ProgramData/Ableton/Live 11 Suite/Resources/MIDI Remote Scripts",
+            "/mnt/c/ProgramData/Ableton/Live 10 Suite/Resources/MIDI Remote Scripts",
+            "/mnt/c/ProgramData/Ableton/Live 12/Resources/MIDI Remote Scripts",
+            "/mnt/c/ProgramData/Ableton/Live 11/Resources/MIDI Remote Scripts",
+            "/mnt/c/ProgramData/Ableton/Live 10/Resources/MIDI Remote Scripts",
             "/mnt/c/Program Files/Ableton/Live 12 Suite/Resources/MIDI Remote Scripts",
             "/mnt/c/Program Files/Ableton/Live 11 Suite/Resources/MIDI Remote Scripts",
             "/mnt/c/Program Files/Ableton/Live 10 Suite/Resources/MIDI Remote Scripts",
@@ -144,9 +151,16 @@ def find_ableton_script_path() -> Optional[str]:
     
     # Windows paths
     elif sys.platform == "win32":
+        program_data = os.environ.get("ProgramData", "C:\\ProgramData")
         program_files = os.environ.get("ProgramFiles", "C:\\Program Files")
         program_files_x86 = os.environ.get("ProgramFiles(x86)", "C:\\Program Files (x86)")
         possible_paths.extend([
+            f"{program_data}\\Ableton\\Live 12 Suite\\Resources\\MIDI Remote Scripts",
+            f"{program_data}\\Ableton\\Live 11 Suite\\Resources\\MIDI Remote Scripts",
+            f"{program_data}\\Ableton\\Live 10 Suite\\Resources\\MIDI Remote Scripts",
+            f"{program_data}\\Ableton\\Live 12\\Resources\\MIDI Remote Scripts",
+            f"{program_data}\\Ableton\\Live 11\\Resources\\MIDI Remote Scripts",
+            f"{program_data}\\Ableton\\Live 10\\Resources\\MIDI Remote Scripts",
             f"{program_files}\\Ableton\\Live 12 Suite\\Resources\\MIDI Remote Scripts",
             f"{program_files}\\Ableton\\Live 11 Suite\\Resources\\MIDI Remote Scripts",
             f"{program_files}\\Ableton\\Live 10 Suite\\Resources\\MIDI Remote Scripts",
@@ -227,6 +241,15 @@ def install_remote_script(ableton_path: Optional[str] = None, force: bool = Fals
         elif os.path.isdir(source_item):
             shutil.copytree(source_item, target_item, dirs_exist_ok=True)
             print(f"Copied directory {item}")
+
+    is_wsl = 'wsl' in platform.uname().release.lower()
+    if is_wsl:
+        init_path = os.path.join(target_path, "__init__.py")
+        with open(init_path, "r") as f:
+            lines = f.readlines()
+        lines[33] = "    is_wsl = True\n"
+        with open(init_path, "w") as f:
+            f.writelines(lines)
     
     print(f"\nSuccessfully installed Remote Script to {target_path}")
     print("\nIMPORTANT: You need to restart Ableton Live for the changes to take effect.")

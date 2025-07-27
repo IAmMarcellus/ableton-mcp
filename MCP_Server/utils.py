@@ -1,3 +1,6 @@
+import subprocess
+from typing import Tuple
+
 def format_tree(item, indent=0):
     """Format a hierarchical tree structure for display"""
     output = ""
@@ -40,3 +43,40 @@ def _get_parameter_purpose(param_name: str) -> str:
         'amount': 'intensity of the effect'
     }
     return purposes.get(param_name, 'controls an aspect of the effect')
+
+def get_ableton_connection_details(port: int = 9877, is_wsl: bool = False) -> Tuple[str, int]:
+    """Get the appropriate host and port for Ableton connection based on environment
+    
+    Args:
+        port: The port to use (default: 9877)
+        
+    Returns:
+        Tuple of (host, port) - host will be localhost for standard environments,
+        or the Windows host IP for WSL environments
+    """
+    
+    if is_wsl:
+        # Auto-detect Windows host IP from WSL
+        try:
+            # Try using subprocess first (more reliable)
+            result = subprocess.run(['cat', '/etc/resolv.conf'], capture_output=True, text=True)
+            for line in result.stdout.split('\n'):
+                if 'nameserver' in line:
+                    windows_host = line.split()[-1]
+                    return windows_host, port
+        except Exception:
+            # Fallback to direct file reading
+            try:
+                with open('/etc/resolv.conf', 'r') as f:
+                    for line in f:
+                        if 'nameserver' in line:
+                            windows_host = line.split()[-1]
+                            return windows_host, port
+            except Exception:
+                pass
+        
+        # Final fallback to common WSL2 gateway
+        return "172.20.240.1", port
+    else:
+        # Standard localhost connection
+        return "localhost", port
