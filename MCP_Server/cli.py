@@ -4,9 +4,11 @@ Ableton MCP CLI - Command line interface for Ableton Live integration through MC
 """
 
 import argparse
+import code
 import logging
 import sys
 import os
+import platform
 from typing import List, Optional
 import importlib.metadata
 
@@ -101,17 +103,41 @@ def find_ableton_script_path() -> Optional[str]:
     Returns None if not found.
     """
     possible_paths = []
+
+    # WSL paths
+    uname = platform.uname().release.lower()
+    if "standard-wsl" in uname:
+        print("WSL detected");
+        possible_paths.extend([
+            "/mnt/c/Users/Marcellus/AppData/Roaming/Ableton/Live 12.2.1/Preferences/User Remote Scripts",
+            "/mnt/c/Program Files/Ableton/Live 12 Suite/Resources/MIDI Remote Scripts",
+            "/mnt/c/Program Files/Ableton/Live 11 Suite/Resources/MIDI Remote Scripts",
+            "/mnt/c/Program Files/Ableton/Live 10 Suite/Resources/MIDI Remote Scripts",
+            "/mnt/c/Program Files/Ableton/Live 12/Resources/MIDI Remote Scripts",
+            "/mnt/c/Program Files/Ableton/Live 11/Resources/MIDI Remote Scripts",
+            "/mnt/c/Program Files/Ableton/Live 10/Resources/MIDI Remote Scripts",
+            "/mnt/c/Program Files (x86)/Ableton/Live 12 Suite/Resources/MIDI Remote Scripts",
+            "/mnt/c/Program Files (x86)/Ableton/Live 11 Suite/Resources/MIDI Remote Scripts",
+            "/mnt/c/Program Files (x86)/Ableton/Live 10 Suite/Resources/MIDI Remote Scripts",
+            "/mnt/c/Program Files (x86)/Ableton/Live 12/Resources/MIDI Remote Scripts",
+            "/mnt/c/Program Files (x86)/Ableton/Live 11/Resources/MIDI Remote Scripts",
+            "/mnt/c/Program Files (x86)/Ableton/Live 10/Resources/MIDI Remote Scripts",
+        ])
     
     # macOS paths
     if sys.platform == "darwin":
         home = os.path.expanduser("~")
         possible_paths.extend([
+            f"{home}/Music/Ableton/Live 12 Suite/Resources/MIDI Remote Scripts",
             f"{home}/Music/Ableton/Live 11 Suite/Resources/MIDI Remote Scripts",
             f"{home}/Music/Ableton/Live 10 Suite/Resources/MIDI Remote Scripts",
+            f"{home}/Music/Ableton/Live 12/Resources/MIDI Remote Scripts",
             f"{home}/Music/Ableton/Live 11/Resources/MIDI Remote Scripts",
             f"{home}/Music/Ableton/Live 10/Resources/MIDI Remote Scripts",
+            "/Applications/Ableton Live 12 Suite.app/Contents/App-Resources/MIDI Remote Scripts",
             "/Applications/Ableton Live 11 Suite.app/Contents/App-Resources/MIDI Remote Scripts",
             "/Applications/Ableton Live 10 Suite.app/Contents/App-Resources/MIDI Remote Scripts",
+            "/Applications/Ableton Live 12.app/Contents/App-Resources/MIDI Remote Scripts",
             "/Applications/Ableton Live 11.app/Contents/App-Resources/MIDI Remote Scripts",
             "/Applications/Ableton Live 10.app/Contents/App-Resources/MIDI Remote Scripts",
         ])
@@ -121,12 +147,16 @@ def find_ableton_script_path() -> Optional[str]:
         program_files = os.environ.get("ProgramFiles", "C:\\Program Files")
         program_files_x86 = os.environ.get("ProgramFiles(x86)", "C:\\Program Files (x86)")
         possible_paths.extend([
+            f"{program_files}\\Ableton\\Live 12 Suite\\Resources\\MIDI Remote Scripts",
             f"{program_files}\\Ableton\\Live 11 Suite\\Resources\\MIDI Remote Scripts",
             f"{program_files}\\Ableton\\Live 10 Suite\\Resources\\MIDI Remote Scripts",
+            f"{program_files}\\Ableton\\Live 12\\Resources\\MIDI Remote Scripts",
             f"{program_files}\\Ableton\\Live 11\\Resources\\MIDI Remote Scripts",
             f"{program_files}\\Ableton\\Live 10\\Resources\\MIDI Remote Scripts",
+            f"{program_files_x86}\\Ableton\\Live 12 Suite\\Resources\\MIDI Remote Scripts",
             f"{program_files_x86}\\Ableton\\Live 11 Suite\\Resources\\MIDI Remote Scripts",
             f"{program_files_x86}\\Ableton\\Live 10 Suite\\Resources\\MIDI Remote Scripts",
+            f"{program_files_x86}\\Ableton\\Live 12\\Resources\\MIDI Remote Scripts",
             f"{program_files_x86}\\Ableton\\Live 11\\Resources\\MIDI Remote Scripts",
             f"{program_files_x86}\\Ableton\\Live 10\\Resources\\MIDI Remote Scripts",
         ])
@@ -135,8 +165,10 @@ def find_ableton_script_path() -> Optional[str]:
     elif sys.platform == "linux":
         home = os.path.expanduser("~")
         possible_paths.extend([
+            f"{home}/.config/ableton/Live 12 Suite/Resources/MIDI Remote Scripts",
             f"{home}/.config/ableton/Live 11 Suite/Resources/MIDI Remote Scripts",
             f"{home}/.config/ableton/Live 10 Suite/Resources/MIDI Remote Scripts",
+            f"{home}/.config/ableton/Live 12/Resources/MIDI Remote Scripts",
             f"{home}/.config/ableton/Live 11/Resources/MIDI Remote Scripts",
             f"{home}/.config/ableton/Live 10/Resources/MIDI Remote Scripts",
         ])
@@ -166,8 +198,13 @@ def install_remote_script(ableton_path: Optional[str] = None, force: bool = Fals
             print("Error: Could not find Ableton Live Remote Scripts directory.")
             print("Please specify the path using --ableton-path")
             sys.exit(1)
+
+    if not os.path.exists(target_base_path):
+        print(f"Error: Target directory not found at {target_base_path}")
+        print(f"{platform.uname()}")
+        sys.exit(1)
     
-    target_path = os.path.join(target_base_path, "AbletonMCP_Remote_Script")
+    target_path = os.path.join(target_base_path, "AbletonMCP")
     
     # Check if the script is already installed
     if os.path.exists(target_path) and not force:

@@ -44,7 +44,8 @@ Open Terminal (Mac) or Command Prompt (Windows) and run these commands:
 
 ```bash
 # Create a folder for AbletonMCP
-python -m venv ableton-mcp-env
+uv venv ableton-mcp-env
+uv sync
 
 # On Mac/Linux:
 source ableton-mcp-env/bin/activate
@@ -53,7 +54,7 @@ source ableton-mcp-env/bin/activate
 ableton-mcp-env\Scripts\activate
 
 # Install AbletonMCP
-pip install git+https://github.com/itsuzef/ableton-mcp.git
+uv pip install -e .
 ```
 
 #### Step 3: Install the Ableton Remote Script (One-time setup)
