@@ -5,6 +5,7 @@ from typing import Dict, Any, Optional, Union
 from mcp.server.fastmcp import Context
 from . import mcp, get_ableton_connection
 from ..utils import _get_parameter_purpose
+from ...constants import PARAMETER_CATEGORIES, ESSENTIAL_KEYWORDS, MODULATION_KEYWORDS, EFFECTS_KEYWORDS, FILTER_KEYWORDS, PARAMETER_SUGGESTIONS_STRUCTURE, DEVICE_SUGGESTIONS, DEVICE_TYPE_KEYWORDS
 
 logger = logging.getLogger("AbletonMCPServer")
 
@@ -97,19 +98,13 @@ def get_common_parameters(ctx: Context, track_index: int, device_index: int) -> 
             return device_info
         
         # Categorize parameters by common types
-        categories = {
-            "essential": [],
-            "modulation": [],
-            "effects": [],
-            "filters": [],
-            "other": []
-        }
+        categories = PARAMETER_CATEGORIES.copy()
         
         # Common parameter keywords for categorization
-        essential_keywords = ["dry", "wet", "mix", "volume", "gain", "level", "amount"]
-        modulation_keywords = ["lfo", "env", "envelope", "mod", "rate", "depth"]
-        effects_keywords = ["reverb", "delay", "chorus", "flanger", "phaser", "distortion"]
-        filter_keywords = ["filter", "freq", "frequency", "cutoff", "resonance", "q"]
+        essential_keywords = ESSENTIAL_KEYWORDS
+        modulation_keywords = MODULATION_KEYWORDS
+        effects_keywords = EFFECTS_KEYWORDS
+        filter_keywords = FILTER_KEYWORDS
         
         for param in device_info.get("parameters", []):
             param_name_lower = param["name"].lower()
@@ -480,55 +475,14 @@ def get_parameter_suggestions(ctx: Context, track_index: int, device_index: int)
         device_name = device_info.get("device_name", "").lower()
         device_class = device_info.get("device_class", "").lower()
         
-        suggestions = {
-            "essential": [],
-            "creative": [],
-            "advanced": []
-        }
+        suggestions = PARAMETER_SUGGESTIONS_STRUCTURE.copy()
         
         # Device-specific suggestions
-        device_suggestions = {
-            # Reverb devices
-            'reverb': {
-                'essential': ['dry/wet', 'room size', 'decay time'],
-                'creative': ['pre delay', 'damping', 'diffusion'],
-                'advanced': ['early reflections', 'chorus', 'spin']
-            },
-            # Delay devices  
-            'delay': {
-                'essential': ['dry/wet', 'time', 'feedback'],
-                'creative': ['filter freq', 'filter type', 'ping pong'],
-                'advanced': ['repitch', 'gate', 'ducking']
-            },
-            # Filter devices
-            'filter': {
-                'essential': ['frequency', 'resonance', 'type'],
-                'creative': ['drive', 'env amount', 'lfo amount'],
-                'advanced': ['morph', 'shaper', 'lfo rate']
-            },
-            # Compressor devices
-            'compressor': {
-                'essential': ['ratio', 'threshold', 'attack', 'release'],
-                'creative': ['knee', 'makeup', 'dry/wet'],
-                'advanced': ['lookahead', 'peak/rms', 'env']
-            },
-            # EQ devices
-            'eq': {
-                'essential': ['1 frequency a', '2 frequency a', '3 frequency a'],
-                'creative': ['1 gain a', '2 gain a', '3 gain a'],
-                'advanced': ['1 resonance a', '2 resonance a', '3 resonance a']
-            }
-        }
+        device_suggestions = DEVICE_SUGGESTIONS
         
         # Find matching device type
         matched_type = None
-        for device_type, keywords in {
-            'reverb': ['reverb'],
-            'delay': ['delay', 'echo'],
-            'filter': ['filter', 'autofilter'],
-            'compressor': ['compressor', 'limiter'],
-            'eq': ['eq', 'equalizer']
-        }.items():
+        for device_type, keywords in DEVICE_TYPE_KEYWORDS.items():
             if any(keyword in device_name or keyword in device_class for keyword in keywords):
                 matched_type = device_type
                 break
@@ -551,7 +505,7 @@ def get_parameter_suggestions(ctx: Context, track_index: int, device_index: int)
         
         # If no specific suggestions, provide general ones
         if not any(suggestions.values()):
-            common_params = ['dry/wet', 'mix', 'amount', 'level', 'gain', 'frequency', 'time']
+            common_params = ['dry/wet', 'mix', 'amount', 'level', 'gain', 'frequency', 'volume', 'rate']
             for param in device_info.get('parameters', []):
                 param_name_lower = param['name'].lower()
                 for common_param in common_params:
