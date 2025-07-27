@@ -253,7 +253,8 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
             elif command_type in ["create_midi_track", "set_track_name", 
                                  "create_clip", "add_notes_to_clip", "set_clip_name", 
                                  "set_tempo", "fire_clip", "stop_clip",
-                                 "start_playback", "stop_playback", "load_browser_item", "create_return_track", "set_send_level", "set_track_volume"]:
+                                 "start_playback", "stop_playback", "load_browser_item", "create_return_track", "set_send_level", "set_track_volume",
+                                 "set_device_parameter", "set_eq_band", "set_eq_global", "apply_eq_preset"]:
                 # Use a thread-safe approach with a response queue
                 response_queue = queue.Queue()
                 
@@ -313,6 +314,38 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                             track_index = params.get("track_index", 0)
                             value = params.get("value", 0.0)
                             result = self._set_track_volume(track_index, value)
+                        elif command_type == "set_device_parameter":
+                            track_index = params.get("track_index", 0)
+                            device_index = params.get("device_index", 0)
+                            parameter_name = params.get("parameter_name", None)
+                            parameter_index = params.get("parameter_index", None)
+                            value = params.get("value", None)
+                            result = self._set_device_parameter(track_index, device_index, parameter_name, parameter_index, value)
+                        elif command_type == "set_eq_band":
+                            track_index = params.get("track_index", 0)
+                            device_index = params.get("device_index", 0)
+                            band_index = params.get("band_index", 0)
+                            frequency = params.get("frequency", None)
+                            gain = params.get("gain", None)
+                            q = params.get("q", None)
+                            filter_type = params.get("filter_type", None)
+                            result = self._set_eq_band(track_index, device_index, band_index, frequency, gain, q, filter_type)
+                        elif command_type == "set_eq_global":
+                            track_index = params.get("track_index", 0)
+                            device_index = params.get("device_index", 0)
+                            scale = params.get("scale", None)
+                            mode = params.get("mode", None)
+                            oversampling = params.get("oversampling", None)
+                            result = self._set_eq_global(track_index, device_index, scale, mode, oversampling)
+                        elif command_type == "apply_eq_preset":
+                            track_index = params.get("track_index", 0)
+                            device_index = params.get("device_index", 0)
+                            preset_type = params.get("preset_type", "")
+                            result = self._apply_eq_preset(track_index, device_index, preset_type)
+                        elif command_type == "set_track_volume":
+                            track_index = params.get("track_index", 0)
+                            value = params.get("value", 0.0)
+                            result = self._set_track_volume(track_index, value)
                         
                         # Put the result in the queue
                         response_queue.put({"status": "success", "result": result})
@@ -330,7 +363,7 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                 
                 # Wait for the response with a timeout
                 try:
-                    task_response = response_queue.get(timeout=10.0)
+                    task_response = response_queue.get(timeout=3.0)  # Reduced from 10.0
                     if task_response.get("status") == "error":
                         response["status"] = "error"
                         response["message"] = task_response.get("message", "Unknown error")
@@ -338,7 +371,8 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                         response["result"] = task_response.get("result", {})
                 except queue.Empty:
                     response["status"] = "error"
-                    response["message"] = "Timeout waiting for operation to complete"
+                    response["message"] = "Operation timed out after 3 seconds - main thread may be busy"
+                    self.log_message(f"Timeout for command: {command_type}")
             elif command_type == "get_browser_item":
                 uri = params.get("uri", None)
                 path = params.get("path", None)
@@ -361,38 +395,6 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                 track_index = params.get("track_index", 0)
                 device_index = params.get("device_index", 0)
                 response["result"] = self._get_device_parameters(track_index, device_index)
-            elif command_type == "set_device_parameter":
-                track_index = params.get("track_index", 0)
-                device_index = params.get("device_index", 0)
-                parameter_name = params.get("parameter_name", None)
-                parameter_index = params.get("parameter_index", None)
-                value = params.get("value", None)
-                response["result"] = self._set_device_parameter(track_index, device_index, parameter_name, parameter_index, value)
-            elif command_type == "set_eq_band":
-                track_index = params.get("track_index", 0)
-                device_index = params.get("device_index", 0)
-                band_index = params.get("band_index", 0)
-                frequency = params.get("frequency", None)
-                gain = params.get("gain", None)
-                q = params.get("q", None)
-                filter_type = params.get("filter_type", None)
-                response["result"] = self._set_eq_band(track_index, device_index, band_index, frequency, gain, q, filter_type)
-            elif command_type == "set_eq_global":
-                track_index = params.get("track_index", 0)
-                device_index = params.get("device_index", 0)
-                scale = params.get("scale", None)
-                mode = params.get("mode", None)
-                oversampling = params.get("oversampling", None)
-                response["result"] = self._set_eq_global(track_index, device_index, scale, mode, oversampling)
-            elif command_type == "apply_eq_preset":
-                track_index = params.get("track_index", 0)
-                device_index = params.get("device_index", 0)
-                preset_type = params.get("preset_type", "")
-                response["result"] = self._apply_eq_preset(track_index, device_index, preset_type)
-            elif command_type == "set_track_volume":
-                track_index = params.get("track_index", 0)
-                value = params.get("value", 0.0)
-                response["result"] = self._set_track_volume(track_index, value)
             else:
                 response["status"] = "error"
                 response["message"] = "Unknown command: " + command_type
