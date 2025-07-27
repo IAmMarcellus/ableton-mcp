@@ -44,7 +44,8 @@ Open Terminal (Mac) or Command Prompt (Windows) and run these commands:
 
 ```bash
 # Create a folder for AbletonMCP
-python -m venv ableton-mcp-env
+uv venv ableton-mcp-env
+uv sync
 
 # On Mac/Linux:
 source ableton-mcp-env/bin/activate
@@ -53,7 +54,7 @@ source ableton-mcp-env/bin/activate
 ableton-mcp-env\Scripts\activate
 
 # Install AbletonMCP
-pip install git+https://github.com/itsuzef/ableton-mcp.git
+uv pip install -e .
 ```
 
 #### Step 3: Install the Ableton Remote Script (One-time setup)
@@ -109,6 +110,12 @@ PATH_TO_YOUR_ENVIRONMENT/bin/ableton-mcp server
 ```
 
 Replace `PATH_TO_YOUR_ENVIRONMENT` as explained above.
+
+#### Step 6 (Development Only): Run on Save
+
+1. In settings change your *Marketplace Extension Gallery Service URL* to `https://marketplace.visualstudio.com/_apis/public/gallery` and your *Marketplace Gallery Item URL* to `https://marketplace.visualstudio.com/items`
+2. Install the [Run on Save](https://marketplace.visualstudio.com/items?itemName=pucelle.run-on-save) extension from the marketplace
+
 
 #### For Other AI Tools:
 
