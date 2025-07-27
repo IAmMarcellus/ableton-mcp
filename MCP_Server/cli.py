@@ -291,6 +291,7 @@ def install_remote_script(ableton_path: Optional[str] = None, force: bool = Fals
             end tell
         end tell
     end tell
+    delay 1
     tell application "Windsurf"
         activate
     end tell

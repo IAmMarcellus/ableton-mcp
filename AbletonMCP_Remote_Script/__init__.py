@@ -233,99 +233,173 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
     
     def _process_command(self, command):
         """Process a command from the client and return a response"""
+        command_type = command.get("type", "")
+        params = command.get("params", {})
+        
+        # Initialize response
+        response = {
+            "status": "success",
+            "result": {}
+        }
+        
         try:
-            command_name = command.get("command")
-            args = command.get("args", {})
-            
-            if not command_name:
-                return {"error": "No command specified"}
-            
-            # Use a queue to get the result from the main thread
-            result_queue = queue.Queue()
-            
-            def main_thread_task():
-                try:
-                    # Route commands to appropriate methods from mixins
-                    if command_name == "get_session_info":
-                        result = self._get_session_info()
-                    elif command_name == "set_tempo":
-                        result = self._set_tempo(args.get("tempo"))
-                    elif command_name == "start_playback":
-                        result = self._start_playback()
-                    elif command_name == "stop_playback":
-                        result = self._stop_playback()
-                    elif command_name == "get_track_info":
-                        result = self._get_track_info(args.get("track_index"))
-                    elif command_name == "create_midi_track":
-                        result = self._create_midi_track(args.get("index", -1))
-                    elif command_name == "create_return_track":
-                        result = self._create_return_track()
-                    elif command_name == "set_track_name":
-                        result = self._set_track_name(args.get("track_index"), args.get("name"))
-                    elif command_name == "set_track_volume":
-                        result = self._set_track_volume(args.get("track_index"), args.get("value"))
-                    elif command_name == "create_clip":
-                        result = self._create_clip(args.get("track_index"), args.get("clip_index"), args.get("length", 4.0))
-                    elif command_name == "add_notes_to_clip":
-                        result = self._add_notes_to_clip(args.get("track_index"), args.get("clip_index"), args.get("notes"))
-                    elif command_name == "set_clip_name":
-                        result = self._set_clip_name(args.get("track_index"), args.get("clip_index"), args.get("name"))
-                    elif command_name == "fire_clip":
-                        result = self._fire_clip(args.get("track_index"), args.get("clip_index"))
-                    elif command_name == "stop_clip":
-                        result = self._stop_clip(args.get("track_index"), args.get("clip_index"))
-                    elif command_name == "set_send_level":
-                        result = self._set_send_level(args.get("track_index"), args.get("send_index"), args.get("value"))
-                    elif command_name == "get_device_parameters":
-                        result = self._get_device_parameters(args.get("track_index"), args.get("device_index"))
-                    elif command_name == "set_device_parameter":
-                        result = self._set_device_parameter(
-                            args.get("track_index"), args.get("device_index"),
-                            args.get("parameter_name"), args.get("parameter_index"), args.get("value")
-                        )
-                    elif command_name == "set_eq_band":
-                        result = self._set_eq_band(
-                            args.get("track_index"), args.get("device_index"), args.get("band_index"),
-                            args.get("frequency"), args.get("gain"), args.get("q"), args.get("filter_type")
-                        )
-                    elif command_name == "set_eq_global":
-                        result = self._set_eq_global(
-                            args.get("track_index"), args.get("device_index"),
-                            args.get("scale"), args.get("mode"), args.get("oversampling")
-                        )
-                    elif command_name == "apply_eq_preset":
-                        result = self._apply_eq_preset(args.get("track_index"), args.get("device_index"), args.get("preset_type"))
-                    elif command_name == "get_browser_tree":
-                        result = self.get_browser_tree(args.get("category_type", "all"))
-                    elif command_name == "get_browser_items_at_path":
-                        result = self.get_browser_items_at_path(args.get("path"))
-                    elif command_name == "load_browser_item":
-                        result = self._load_browser_item(args.get("track_index"), args.get("item_uri"))
-                    else:
-                        result = {"error": "Unknown command: " + command_name}
-                    
-                    result_queue.put({"success": True, "result": result})
-                except Exception as e:
-                    error_msg = "Error executing command '" + command_name + "': " + str(e)
-                    self.log_message(error_msg)
-                    self.log_message(traceback.format_exc())
-                    result_queue.put({"success": False, "error": error_msg})
-            
-            # Schedule the task to run on the main thread
-            self.schedule_message(1, main_thread_task)
-            
-            # Wait for the result with a timeout
-            try:
-                result = result_queue.get(timeout=10.0)  # 10 second timeout
-                if result["success"]:
-                    return result["result"]
-                else:
-                    return {"error": result["error"]}
-            except queue.Empty:
-                return {"error": "Command timed out"}
+            # Route the command to the appropriate handler
+            if command_type == "get_session_info":
+                response["result"] = self._get_session_info()
+            elif command_type == "get_track_info":
+                track_index = params.get("track_index", 0)
+                response["result"] = self._get_track_info(track_index)
+            # Commands that modify Live's state should be scheduled on the main thread
+            elif command_type in ["create_midi_track", "set_track_name", 
+                                 "create_clip", "add_notes_to_clip", "set_clip_name", 
+                                 "set_tempo", "fire_clip", "stop_clip",
+                                 "start_playback", "stop_playback", "load_browser_item", "create_return_track", "set_send_level", "set_track_volume"]:
+                # Use a thread-safe approach with a response queue
+                response_queue = queue.Queue()
                 
+                # Define a function to execute on the main thread
+                def main_thread_task():
+                    try:
+                        result = None
+                        if command_type == "create_midi_track":
+                            index = params.get("index", -1)
+                            result = self._create_midi_track(index)
+                        elif command_type == "set_track_name":
+                            track_index = params.get("track_index", 0)
+                            name = params.get("name", "")
+                            result = self._set_track_name(track_index, name)
+                        elif command_type == "create_clip":
+                            track_index = params.get("track_index", 0)
+                            clip_index = params.get("clip_index", 0)
+                            length = params.get("length", 4.0)
+                            result = self._create_clip(track_index, clip_index, length)
+                        elif command_type == "add_notes_to_clip":
+                            track_index = params.get("track_index", 0)
+                            clip_index = params.get("clip_index", 0)
+                            notes = params.get("notes", [])
+                            result = self._add_notes_to_clip(track_index, clip_index, notes)
+                        elif command_type == "set_clip_name":
+                            track_index = params.get("track_index", 0)
+                            clip_index = params.get("clip_index", 0)
+                            name = params.get("name", "")
+                            result = self._set_clip_name(track_index, clip_index, name)
+                        elif command_type == "set_tempo":
+                            tempo = params.get("tempo", 120.0)
+                            result = self._set_tempo(tempo)
+                        elif command_type == "fire_clip":
+                            track_index = params.get("track_index", 0)
+                            clip_index = params.get("clip_index", 0)
+                            result = self._fire_clip(track_index, clip_index)
+                        elif command_type == "stop_clip":
+                            track_index = params.get("track_index", 0)
+                            clip_index = params.get("clip_index", 0)
+                            result = self._stop_clip(track_index, clip_index)
+                        elif command_type == "start_playback":
+                            result = self._start_playback()
+                        elif command_type == "stop_playback":
+                            result = self._stop_playback()
+                        elif command_type == "load_browser_item":
+                            track_index = params.get("track_index", 0)
+                            item_uri = params.get("item_uri", "")
+                            result = self._load_browser_item(track_index, item_uri)
+                        elif command_type == "create_return_track":
+                            result = self._create_return_track()
+                        elif command_type == "set_send_level":
+                            track_index = params.get("track_index", 0)
+                            send_index = params.get("send_index", 0)
+                            value = params.get("value", 0.0)
+                            result = self._set_send_level(track_index, send_index, value)
+                        elif command_type == "set_track_volume":
+                            track_index = params.get("track_index", 0)
+                            value = params.get("value", 0.0)
+                            result = self._set_track_volume(track_index, value)
+                        
+                        # Put the result in the queue
+                        response_queue.put({"status": "success", "result": result})
+                    except Exception as e:
+                        self.log_message("Error in main thread task: " + str(e))
+                        self.log_message(traceback.format_exc())
+                        response_queue.put({"status": "error", "message": str(e)})
+                
+                # Schedule the task to run on the main thread
+                try:
+                    self.schedule_message(0, main_thread_task)
+                except AssertionError:
+                    # If we're already on the main thread, execute directly
+                    main_thread_task()
+                
+                # Wait for the response with a timeout
+                try:
+                    task_response = response_queue.get(timeout=10.0)
+                    if task_response.get("status") == "error":
+                        response["status"] = "error"
+                        response["message"] = task_response.get("message", "Unknown error")
+                    else:
+                        response["result"] = task_response.get("result", {})
+                except queue.Empty:
+                    response["status"] = "error"
+                    response["message"] = "Timeout waiting for operation to complete"
+            elif command_type == "get_browser_item":
+                uri = params.get("uri", None)
+                path = params.get("path", None)
+                response["result"] = self._get_browser_item(uri, path)
+            elif command_type == "get_browser_categories":
+                category_type = params.get("category_type", "all")
+                response["result"] = self._get_browser_categories(category_type)
+            elif command_type == "get_browser_items":
+                path = params.get("path", "")
+                item_type = params.get("item_type", "all")
+                response["result"] = self._get_browser_items(path, item_type)
+            # Add the new browser commands
+            elif command_type == "get_browser_tree":
+                category_type = params.get("category_type", "all")
+                response["result"] = self.get_browser_tree(category_type)
+            elif command_type == "get_browser_items_at_path":
+                path = params.get("path", "")
+                response["result"] = self.get_browser_items_at_path(path)
+            elif command_type == "get_device_parameters":
+                track_index = params.get("track_index", 0)
+                device_index = params.get("device_index", 0)
+                response["result"] = self._get_device_parameters(track_index, device_index)
+            elif command_type == "set_device_parameter":
+                track_index = params.get("track_index", 0)
+                device_index = params.get("device_index", 0)
+                parameter_name = params.get("parameter_name", None)
+                parameter_index = params.get("parameter_index", None)
+                value = params.get("value", None)
+                response["result"] = self._set_device_parameter(track_index, device_index, parameter_name, parameter_index, value)
+            elif command_type == "set_eq_band":
+                track_index = params.get("track_index", 0)
+                device_index = params.get("device_index", 0)
+                band_index = params.get("band_index", 0)
+                frequency = params.get("frequency", None)
+                gain = params.get("gain", None)
+                q = params.get("q", None)
+                filter_type = params.get("filter_type", None)
+                response["result"] = self._set_eq_band(track_index, device_index, band_index, frequency, gain, q, filter_type)
+            elif command_type == "set_eq_global":
+                track_index = params.get("track_index", 0)
+                device_index = params.get("device_index", 0)
+                scale = params.get("scale", None)
+                mode = params.get("mode", None)
+                oversampling = params.get("oversampling", None)
+                response["result"] = self._set_eq_global(track_index, device_index, scale, mode, oversampling)
+            elif command_type == "apply_eq_preset":
+                track_index = params.get("track_index", 0)
+                device_index = params.get("device_index", 0)
+                preset_type = params.get("preset_type", "")
+                response["result"] = self._apply_eq_preset(track_index, device_index, preset_type)
+            elif command_type == "set_track_volume":
+                track_index = params.get("track_index", 0)
+                value = params.get("value", 0.0)
+                response["result"] = self._set_track_volume(track_index, value)
+            else:
+                response["status"] = "error"
+                response["message"] = "Unknown command: " + command_type
         except Exception as e:
-            error_msg = "Error processing command: " + str(e)
-            self.log_message(error_msg)
+            self.log_message("Error processing command: " + str(e))
             self.log_message(traceback.format_exc())
-            return {"error": error_msg}
+            response["status"] = "error"
+            response["message"] = str(e)
+        
+        return response

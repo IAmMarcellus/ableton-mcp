@@ -119,9 +119,9 @@ class DeviceMixin:
                     
                     if value_index is None:
                         raise ValueError(f"Value '{value}' not found in parameter value items")
-                    
-                    value = value_index
                 
+                    value = value_index
+            
                 # Ensure value is an integer for quantized parameters
                 value = int(value)
                 
@@ -129,7 +129,14 @@ class DeviceMixin:
                 if value < 0 or value >= len(parameter.value_items):
                     raise ValueError(f"Value index {value} out of range for parameter '{parameter.name}'")
             else:
-                # For continuous parameters, ensure value is within range
+                # For continuous parameters, ensure value is numeric and within range
+                try:
+                    # Convert string values to float for continuous parameters
+                    value = float(value)
+                except (ValueError, TypeError):
+                    raise ValueError(f"Value '{value}' cannot be converted to a number for parameter '{parameter.name}'")
+                
+                # Check if value is within range
                 if value < parameter.min or value > parameter.max:
                     raise ValueError(f"Value {value} out of range for parameter '{parameter.name}' (min: {parameter.min}, max: {parameter.max})")
             
