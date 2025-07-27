@@ -45,7 +45,6 @@ Open Terminal (Mac) or Command Prompt (Windows) and run these commands:
 ```bash
 # Create a folder for AbletonMCP
 uv venv ableton-mcp-env
-uv sync
 
 # On Mac/Linux:
 source ableton-mcp-env/bin/activate
@@ -113,7 +112,9 @@ Replace `PATH_TO_YOUR_ENVIRONMENT` as explained above.
 
 #### Step 6 (Development Only): Run on Save
 
-1. In settings change your *Marketplace Extension Gallery Service URL* to `https://marketplace.visualstudio.com/_apis/public/gallery` and your *Marketplace Gallery Item URL* to `https://marketplace.visualstudio.com/items`
+1. In settings change your **Marketplace Extension Gallery Service URL** to `https://marketplace.visualstudio.com/_apis/public/gallery` and your **Marketplace Gallery Item URL** to `https://marketplace.visualstudio.com/items`
+**Note:** Original values: `https://marketplace.windsurf.com/vscode/gallery` and `https://marketplace.windsurf.com/vscode/item`
+
 2. Install the [Run on Save](https://marketplace.visualstudio.com/items?itemName=pucelle.run-on-save) extension from the marketplace
 
 
