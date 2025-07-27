@@ -43,10 +43,7 @@ def get_ableton_connection():
         for attempt in range(1, max_attempts + 1):
             try:
                 logger.info(f"Connecting to Ableton (attempt {attempt}/{max_attempts})...")
-                # Auto-detect WSL environment and use appropriate connection method
-                is_wsl = False
-                logger.info(f"WSL environment detected: {is_wsl}")
-                _ableton_connection = AbletonConnection(isWSL=is_wsl)
+                _ableton_connection = AbletonConnection()
                 if _ableton_connection.connect():
                     logger.info("Created new persistent connection to Ableton")
                     

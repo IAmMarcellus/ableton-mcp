@@ -30,11 +30,11 @@ def get_ableton_connection_details(port: int = 9877) -> Tuple[str, int]:
         Tuple of (host, port) - host will be localhost for standard environments,
         or the WSL host IP for Windows environments connecting to WSL
     """
-    import socket
-    import platform
+
     
     # Check if we're running on Windows (where Ableton Live runs)
     if platform.system() == "Windows":
+        import socket
         # When Ableton runs on Windows, it needs to connect to the MCP server in WSL
         # Try common WSL IP addresses
         potential_hosts = [

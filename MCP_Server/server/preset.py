@@ -1,10 +1,15 @@
 # Preset and EQ functionality for AbletonMCP
 import json
 import logging
+import sys
+import os
 from typing import Dict, Any, Optional, Union
 from mcp.server.fastmcp import Context
 from . import mcp, get_ableton_connection
-from ...constants import DEVICE_PRESETS, PRESET_CATEGORIES, EQ_PRESETS
+
+# Add the project root to sys.path to import constants
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
+from constants import DEVICE_PRESETS, PRESET_CATEGORIES, EQ_PRESETS
 
 logger = logging.getLogger("AbletonMCPServer")
 

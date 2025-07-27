@@ -1,11 +1,16 @@
 # Device parameter control functionality for AbletonMCP
 import json
 import logging
+import sys
+import os
 from typing import Dict, Any, Optional, Union
 from mcp.server.fastmcp import Context
 from . import mcp, get_ableton_connection
 from ..utils import _get_parameter_purpose
-from ...constants import PARAMETER_CATEGORIES, ESSENTIAL_KEYWORDS, MODULATION_KEYWORDS, EFFECTS_KEYWORDS, FILTER_KEYWORDS, PARAMETER_SUGGESTIONS_STRUCTURE, DEVICE_SUGGESTIONS, DEVICE_TYPE_KEYWORDS
+
+# Add the project root to sys.path to import constants
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
+from constants import PARAMETER_CATEGORIES, ESSENTIAL_KEYWORDS, MODULATION_KEYWORDS, EFFECTS_KEYWORDS, FILTER_KEYWORDS, PARAMETER_SUGGESTIONS_STRUCTURE, DEVICE_SUGGESTIONS, DEVICE_TYPE_KEYWORDS
 
 logger = logging.getLogger("AbletonMCPServer")
 
