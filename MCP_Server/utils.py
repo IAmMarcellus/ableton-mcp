@@ -1,5 +1,6 @@
 import subprocess
 from typing import Tuple
+import psutil
 
 def format_tree(item, indent=0):
     """Format a hierarchical tree structure for display"""
@@ -80,3 +81,13 @@ def get_ableton_connection_details(port: int = 9877, is_wsl: bool = False) -> Tu
     else:
         # Standard localhost connection
         return "localhost", port
+
+def is_ableton_running():
+    for proc in psutil.process_iter(['name']):
+        try:
+            name = proc.info['name'] or ''
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            continue
+        if 'Live' in name or 'Ableton Live' in name:
+            return True
+    return False

@@ -4,14 +4,15 @@ Ableton MCP CLI - Command line interface for Ableton Live integration through MC
 """
 
 import argparse
-import code
 import logging
 import sys
 import os
 import platform
 from typing import List, Optional
 import importlib.metadata
-import socket
+import subprocess
+
+from .utils import is_ableton_running
 
 from .server import mcp, main as server_main
 
@@ -225,12 +226,15 @@ def install_remote_script(ableton_path: Optional[str] = None, force: bool = Fals
         print(f"Remote Script is already installed at {target_path}")
         print("Use --force to reinstall")
         return
+
+    import shutil
+    if force:
+        shutil.rmtree(target_path, ignore_errors=True)
     
     # Create the target directory if it doesn't exist
     os.makedirs(target_path, exist_ok=True)
     
     # Copy all files from source to target
-    import shutil
     for item in os.listdir(source_path):
         source_item = os.path.join(source_path, item)
         target_item = os.path.join(target_path, item)
@@ -252,8 +256,54 @@ def install_remote_script(ableton_path: Optional[str] = None, force: bool = Fals
             f.writelines(lines)
     
     print(f"\nSuccessfully installed Remote Script to {target_path}")
-    print("\nIMPORTANT: You need to restart Ableton Live for the changes to take effect.")
-    print("After restarting, enable the 'AbletonMCP_Remote_Script' in Ableton's MIDI preferences.")
+    print("\nAttempting to restart live...")
+    # Below is commented out because we don't want to save blank projects during dev
+    should_quit = is_ableton_running()
+    """
+    print("\nSaving and closing Ableton Live...")
+    if should_quit:
+        applescript = '''
+        tell application "System Events"
+            tell process "Live"
+                keystroke "s" using {command}
+            end tell
+        end tell
+        '''
+    """
+
+    quit_result = subprocess.run(["pkill", "-x", "Live"], capture_output=True, text=True)
+    print(quit_result.stdout)
+    
+    if quit_result.returncode != 0 and should_quit:
+        print("\nFailed to quit Live")
+        print("\nIMPORTANT: You need to restart Ableton Live for the changes to take effect.")
+        print("\nAfter restarting, enable the 'AbletonMCP_Remote_Script' in Ableton's MIDI preferences.")
+        return
+
+    print(f"\nSuccessfully quit Live | still running: {is_ableton_running()}")
+
+    applescript = '''
+    tell application "Ableton Live 12 Suite"
+        activate
+        tell application "System Events"
+            tell process "Live"
+                keystroke "y"
+            end tell
+        end tell
+    end tell
+    tell application "Windsurf"
+        activate
+    end tell
+    '''
+    start_result = subprocess.run(["osascript", "-e", applescript], capture_output=True, text=True)
+    #start_result = subprocess.run(["open", "-a", "Ableton Live 12 Suite", "--args", "--display=1", "--window=1", "--fullscreen"], capture_output=True, text=True)
+    print(start_result.stdout)
+    if start_result.returncode != 0:
+        print(f"\nFailed to start Live | still running: {is_ableton_running()}")
+        print(start_result.stderr)
+        return
+
+    print("\nRestarted Live")
 
 def main() -> None:
     """Main entry point for the CLI."""
