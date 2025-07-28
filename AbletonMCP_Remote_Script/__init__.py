@@ -87,6 +87,9 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
         self.server_thread = None
         self.running = False
         
+        # Event for graceful shutdown signaling
+        self.shutdown_event = threading.Event()
+        
         # Cache the song reference for easier access
         self._song = self.song()
         
@@ -103,6 +106,9 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
         self.log_message("AbletonMCP disconnecting...")
         self.running = False
         
+        # Signal all threads to shutdown gracefully
+        self.shutdown_event.set()
+        
         # Stop the server
         if self.server:
             try:
@@ -112,13 +118,16 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
         
         # Wait for the server thread to exit
         if self.server_thread and self.server_thread.is_alive():
-            self.server_thread.join(1.0)
+            self.server_thread.join(2.0)  # Slightly longer timeout
+            if self.server_thread.is_alive():
+                self.log_message("Warning: Server thread did not exit cleanly")
             
-        # Clean up any client threads
+        # Join all client threads with timeout
         for client_thread in self.client_threads[:]:
             if client_thread.is_alive():
-                # We don't join them as they might be stuck
-                self.log_message("Client thread still alive during disconnect")
+                client_thread.join(1.0)  # Give them time to cleanup
+                if client_thread.is_alive():
+                    self.log_message("Warning: Client thread did not exit cleanly")
         
         ControlSurface.disconnect(self)
         self.log_message("AbletonMCP disconnected")
@@ -145,30 +154,29 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
         """Server thread implementation - handles client connections"""
         try:
             self.log_message("Server thread started")
-            # Set a timeout to allow regular checking of running flag
+            # Set a timeout to allow regular checking of running flag and shutdown event
             self.server.settimeout(1.0)
             
-            while self.running:
+            while self.running and not self.shutdown_event.is_set():
                 try:
                     client, addr = self.server.accept()
                     self.log_message("Client connected from " + str(addr))
                     
-                    # Create a new thread to handle this client
+                    # Create a new thread to handle this client (no longer daemon)
                     client_thread = threading.Thread(target=self._handle_client, args=(client,))
-                    client_thread.daemon = True
                     client_thread.start()
                     
                     # Keep track of client threads
                     self.client_threads.append(client_thread)
                     
-                    # Clean up finished threads
+                    # More aggressive cleanup of finished threads
                     self.client_threads = [t for t in self.client_threads if t.is_alive()]
                     
                 except socket.timeout:
-                    # Timeout is expected, just continue the loop
+                    # Timeout is expected, just continue the loop to check shutdown event
                     continue
                 except Exception as e:
-                    if self.running:  # Only log if we're still supposed to be running
+                    if self.running and not self.shutdown_event.is_set():  # Only log if we're still supposed to be running
                         self.log_message("Error accepting client connection: " + str(e))
                     break
                     
@@ -180,10 +188,10 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
     def _handle_client(self, client):
         """Handle communication with a connected client"""
         try:
-            # Set a timeout for client operations
-            client.settimeout(30.0)
+            # Set a shorter timeout to check shutdown event more frequently
+            client.settimeout(5.0)
             
-            while self.running:
+            while self.running and not self.shutdown_event.is_set():
                 try:
                     # Receive data from client
                     data = client.recv(4096)
@@ -207,9 +215,8 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                     client.send(response_json.encode('utf-8'))
                     
                 except socket.timeout:
-                    # Client timeout, close connection
-                    self.log_message("Client connection timed out")
-                    break
+                    # Timeout is expected, continue to check shutdown event
+                    continue
                 except socket.error as e:
                     self.log_message("Client socket error: " + str(e))
                     break
@@ -226,6 +233,7 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
         except Exception as e:
             self.log_message("Client handler error: " + str(e))
         finally:
+            # Ensure client is always closed
             try:
                 client.close()
             except:
@@ -451,7 +459,7 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                 
                 # Wait for the response with a timeout
                 try:
-                    task_response = response_queue.get(timeout=3.0)  # Reduced from 10.0
+                    task_response = response_queue.get(timeout=10.0)
                     if task_response.get("status") == "error":
                         response["status"] = "error"
                         response["message"] = task_response.get("message", "Unknown error")
@@ -459,7 +467,7 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                         response["result"] = task_response.get("result", {})
                 except queue.Empty:
                     response["status"] = "error"
-                    response["message"] = "Operation timed out after 3 seconds - main thread may be busy"
+                    response["message"] = "Operation timed out after 10 seconds - main thread may be busy"
                     self.log_message(f"Timeout for command: {command_type}")
             elif command_type == "get_browser_item":
                 uri = params.get("uri", None)
