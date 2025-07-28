@@ -263,9 +263,9 @@ class TrackMixin:
             
             # Load the Simpler or Sampler device first
             if device_type.lower() == "simpler":
-                device_uri = "query:Instruments#Simpler"
+                device_uri = "query:Synths#Simpler"
             elif device_type.lower() == "sampler":
-                device_uri = "query:Instruments#Sampler"
+                device_uri = "query:Synths#Sampler"
             else:
                 raise ValueError("device_type must be 'Simpler' or 'Sampler'")
             

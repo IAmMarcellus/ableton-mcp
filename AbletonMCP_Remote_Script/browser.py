@@ -298,6 +298,12 @@ class BrowserMixin:
             devices_before = [device.name for device in track.devices]
             self.log_message("DEBUG: Devices before loading: {0}".format(devices_before))
             
+            # CRITICAL FIX: Select the target track before loading the device
+            # This ensures the browser loads the device onto the correct track
+            self.log_message("DEBUG: Selecting target track before loading...")
+            self._song.view.selected_track = track
+            self.log_message("DEBUG: Track selected: {0}".format(track.name))
+            
             # Load the item onto the track
             self.log_message("DEBUG: Attempting to load item onto track...")
             app.browser.load_item(item)
