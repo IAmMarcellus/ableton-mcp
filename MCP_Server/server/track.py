@@ -480,3 +480,65 @@ def get_track_routing_info(ctx: Context, track_index: int) -> str:
     except Exception as e:
         logger.error(f"Error getting track routing info: {str(e)}")
         return f"Error getting track routing info: {str(e)}"
+
+@mcp.tool()
+def group_tracks(ctx: Context, track_indices: List[int]) -> str:
+    """
+    Group multiple tracks together in Ableton Live.
+    
+    Parameters:
+    - track_indices: List of track indices to group together (minimum 2 tracks required)
+    """
+    try:
+        ableton = get_ableton_connection()
+        result = ableton.send_command("group_tracks", {
+            "track_indices": track_indices
+        })
+        
+        if result.get("success", False):
+            return f"Successfully grouped {len(result.get('grouped_track_names', []))} tracks into '{result.get('group_track_name', 'Group')}'"
+        else:
+            return f"Failed to group tracks: {result.get('message', 'Unknown error')}"
+    except Exception as e:
+        logger.error(f"Error grouping tracks: {str(e)}")
+        return f"Error grouping tracks: {str(e)}"
+
+@mcp.tool()
+def ungroup_tracks(ctx: Context, group_track_index: int) -> str:
+    """
+    Ungroup a group track back into individual tracks.
+    
+    Parameters:
+    - group_track_index: The index of the group track to ungroup
+    """
+    try:
+        ableton = get_ableton_connection()
+        result = ableton.send_command("ungroup_tracks", {
+            "group_track_index": group_track_index
+        })
+        
+        if result.get("success", False):
+            return f"Successfully ungrouped '{result.get('original_group_name', 'Group')}' into {len(result.get('ungrouped_track_names', []))} individual tracks"
+        else:
+            return f"Failed to ungroup tracks: {result.get('message', 'Unknown error')}"
+    except Exception as e:
+        logger.error(f"Error ungrouping tracks: {str(e)}")
+        return f"Error ungrouping tracks: {str(e)}"
+
+@mcp.tool()
+def get_group_info(ctx: Context, track_index: int) -> str:
+    """
+    Get information about a track's group status and relationships.
+    
+    Parameters:
+    - track_index: The index of the track to get group information for
+    """
+    try:
+        ableton = get_ableton_connection()
+        result = ableton.send_command("get_group_info", {
+            "track_index": track_index
+        })
+        return json.dumps(result, indent=2)
+    except Exception as e:
+        logger.error(f"Error getting group info: {str(e)}")
+        return f"Error getting group info: {str(e)}"
