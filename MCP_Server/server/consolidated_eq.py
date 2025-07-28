@@ -9,7 +9,7 @@ from . import mcp, get_ableton_connection
 
 # Add the project root to sys.path to import constants
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
-from constants import EQ_PRESETS
+from constants import EQ_PRESETS, DEVICE_PRESETS
 
 logger = logging.getLogger("AbletonMCPServer")
 
@@ -229,20 +229,115 @@ def eq_control(ctx: Context, action: str, track_index: int, device_index: int, p
                     })
                     band_results.append(f"freq: {frequency}Hz")
                 
-                # Similar logic for gain, q, and type...
+                # Set gain if provided
+                if "gain" in band_config:
+                    gain_param_name = f"{band_index + 1} Gain A"
+                    gain = band_config["gain"]
+                    normalized_gain = (gain + 12.0) / 24.0
+                    normalized_gain = max(0.0, min(1.0, normalized_gain))
+                    
+                    ableton.send_command("set_device_parameter", {
+                        "track_index": track_index,
+                        "device_index": device_index,
+                        "parameter_name": gain_param_name,
+                        "value": normalized_gain
+                    })
+                    band_results.append(f"gain: {gain}dB")
+                
+                # Set Q if provided
+                if "q" in band_config:
+                    q_param_name = f"{band_index + 1} Resonance A"
+                    q = band_config["q"]
+                    normalized_q = (q - 0.1) / 9.9
+                    normalized_q = max(0.0, min(1.0, normalized_q))
+                    
+                    ableton.send_command("set_device_parameter", {
+                        "track_index": track_index,
+                        "device_index": device_index,
+                        "parameter_name": q_param_name,
+                        "value": normalized_q
+                    })
+                    band_results.append(f"Q: {q}")
+                
+                # Set filter type if provided
+                if "type" in band_config:
+                    type_param_name = f"{band_index + 1} Filter Type A"
+                    filter_type = band_config["type"]
+                    
+                    filter_types = {
+                        "low_cut": 0, "high_cut": 1, "low_shelf": 2, "high_shelf": 3,
+                        "bell": 4, "notch": 5, "flat": 6
+                    }
+                    
+                    if isinstance(filter_type, str):
+                        filter_type_lower = filter_type.lower()
+                        if filter_type_lower in filter_types:
+                            type_value = filter_types[filter_type_lower] / 6.0
+                        else:
+                            band_results.append(f"type: unknown '{filter_type}'")
+                            continue
+                    else:
+                        type_value = filter_type / 6.0
+                    
+                    ableton.send_command("set_device_parameter", {
+                        "track_index": track_index,
+                        "device_index": device_index,
+                        "parameter_name": type_param_name,
+                        "value": type_value
+                    })
+                    band_results.append(f"type: {filter_type}")
                 results.append(f"Band {band_index + 1}: {', '.join(band_results) if band_results else 'configured'}")
             
             return f"Applied EQ preset '{preset_type}' ({preset['description']}) to bands: {', '.join(results)}"
             
         elif action == "apply_device_preset":
-            # This would use the device presets from constants.py
-            return "Device preset functionality to be implemented"
+            preset_name = params.get("preset_name")
+            if preset_name is None:
+                return "Error: preset_name is required for apply_device_preset action"
+            
+            if preset_name not in DEVICE_PRESETS:
+                available_presets = list(DEVICE_PRESETS.keys())
+                return f"Device preset '{preset_name}' not found. Available presets: {', '.join(available_presets)}"
+            
+            preset = DEVICE_PRESETS[preset_name]
+            results = []
+            
+            for param_config in preset["parameters"]:
+                try:
+                    # Handle different parameter types and names
+                    if "name" in param_config:
+                        param_name = param_config["name"]
+                    elif "type" in param_config:
+                        # Map common parameter types to actual parameter names
+                        param_type = param_config["type"]
+                        param_name = param_type.capitalize()  # Basic mapping
+                    else:
+                        continue
+                    
+                    value = param_config["value"]
+                    
+                    result = ableton.send_command("set_device_parameter", {
+                        "track_index": track_index,
+                        "device_index": device_index,
+                        "parameter_name": param_name,
+                        "value": value
+                    })
+                    
+                    results.append(f"{param_name}: {value}")
+                    
+                except Exception as e:
+                    results.append(f"Failed to set {param_config}: {str(e)}")
+            
+            return f"Applied device preset '{preset_name}' ({preset['description']}): {', '.join(results)}"
             
         elif action == "get_available_presets":
             eq_presets = EQ_PRESETS
+            
             return json.dumps({
                 "eq_presets": list(eq_presets.keys()),
-                "preset_descriptions": {name: preset["description"] for name, preset in eq_presets.items()}
+                "eq_preset_descriptions": {name: preset["description"] for name, preset in eq_presets.items()},
+                "device_presets": list(DEVICE_PRESETS.keys()),
+                "device_preset_descriptions": {name: preset["description"] for name, preset in DEVICE_PRESETS.items()}
             }, indent=2)
             
         else:
