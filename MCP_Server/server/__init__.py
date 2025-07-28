@@ -111,6 +111,7 @@ from . import track
 from . import device
 from . import browser
 from . import preset
+from . import automation
 
 def main():
     """Run the MCP server"""
