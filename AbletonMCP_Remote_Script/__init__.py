@@ -251,8 +251,9 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                 track_index = params.get("track_index", 0)
                 response["result"] = self._get_track_info(track_index)
             # Commands that modify Live's state should be scheduled on the main thread
-            elif command_type in ["create_midi_track", "set_track_name", 
+            elif command_type in ["create_midi_track", "create_audio_track", "set_track_name", 
                                  "create_clip", "add_notes_to_clip", "set_clip_name", 
+                                 "load_audio_sample", "load_simpler_with_sample", "arm_track", "start_recording", "stop_recording",
                                  "set_tempo", "fire_clip", "stop_clip",
                                  "start_playback", "stop_playback", "load_browser_item", "create_return_track", "set_send_level", "set_track_volume",
                                  "set_device_parameter", "set_eq_band", "set_eq_global", "apply_eq_preset",
@@ -269,6 +270,9 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                         if command_type == "create_midi_track":
                             index = params.get("index", -1)
                             result = self._create_midi_track(index)
+                        elif command_type == "create_audio_track":
+                            index = params.get("index", -1)
+                            result = self._create_audio_track(index)
                         elif command_type == "set_track_name":
                             track_index = params.get("track_index", 0)
                             name = params.get("name", "")
@@ -288,6 +292,24 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                             clip_index = params.get("clip_index", 0)
                             name = params.get("name", "")
                             result = self._set_clip_name(track_index, clip_index, name)
+                        elif command_type == "load_audio_sample":
+                            track_index = params.get("track_index", 0)
+                            clip_index = params.get("clip_index", 0)
+                            sample_path = params.get("sample_path", "")
+                            result = self._load_audio_sample(track_index, clip_index, sample_path)
+                        elif command_type == "load_simpler_with_sample":
+                            track_index = params.get("track_index", 0)
+                            sample_path = params.get("sample_path", "")
+                            device_type = params.get("device_type", "Simpler")
+                            result = self._load_simpler_with_sample(track_index, sample_path, device_type)
+                        elif command_type == "arm_track":
+                            track_index = params.get("track_index", 0)
+                            arm_state = params.get("arm_state", True)
+                            result = self._arm_track(track_index, arm_state)
+                        elif command_type == "start_recording":
+                            result = self._start_recording()
+                        elif command_type == "stop_recording":
+                            result = self._stop_recording()
                         elif command_type == "set_tempo":
                             tempo = params.get("tempo", 120.0)
                             result = self._set_tempo(tempo)

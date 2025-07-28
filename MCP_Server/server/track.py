@@ -40,6 +40,22 @@ def create_midi_track(ctx: Context, index: int = -1) -> str:
         return f"Error creating MIDI track: {str(e)}"
 
 @mcp.tool()
+def create_audio_track(ctx: Context, index: int = -1) -> str:
+    """
+    Create a new audio track in the Ableton session.
+    
+    Parameters:
+    - index: The index to insert the track at (-1 = end of list)
+    """
+    try:
+        ableton = get_ableton_connection()
+        result = ableton.send_command("create_audio_track", {"index": index})
+        return f"Created new audio track: {result.get('name', 'unknown')} (has_audio_input: {result.get('has_audio_input', False)}, has_midi_input: {result.get('has_midi_input', False)})"
+    except Exception as e:
+        logger.error(f"Error creating audio track: {str(e)}")
+        return f"Error creating audio track: {str(e)}"
+
+@mcp.tool()
 def create_return_track(ctx: Context) -> str:
     """
     Create a new return track in the Ableton session.
@@ -119,6 +135,99 @@ def create_clip(ctx: Context, track_index: int, clip_index: int, length: float =
     except Exception as e:
         logger.error(f"Error creating clip: {str(e)}")
         return f"Error creating clip: {str(e)}"
+
+@mcp.tool()
+def load_audio_sample(ctx: Context, track_index: int, clip_index: int, sample_path: str) -> str:
+    """
+    Load an audio sample into a clip slot.
+    
+    Parameters:
+    - track_index: The index of the track to load the sample into
+    - clip_index: The index of the clip slot to load the sample into
+    - sample_path: The file path to the audio sample
+    """
+    try:
+        ableton = get_ableton_connection()
+        result = ableton.send_command("load_audio_sample", {
+            "track_index": track_index,
+            "clip_index": clip_index,
+            "sample_path": sample_path
+        })
+        return f"Loaded audio sample '{sample_path}' into clip slot {clip_index} on track {track_index}: {result.get('name', 'unknown')}"
+    except Exception as e:
+        logger.error(f"Error loading audio sample: {str(e)}")
+        return f"Error loading audio sample: {str(e)}"
+
+@mcp.tool()
+def load_simpler_with_sample(ctx: Context, track_index: int, sample_path: str, device_type: str = "Simpler") -> str:
+    """
+    Load a Simpler or Sampler device with an audio sample.
+    
+    Parameters:
+    - track_index: The index of the track to load the device onto
+    - sample_path: The file path to the audio sample
+    - device_type: The type of device to load ("Simpler" or "Sampler")
+    """
+    try:
+        ableton = get_ableton_connection()
+        result = ableton.send_command("load_simpler_with_sample", {
+            "track_index": track_index,
+            "sample_path": sample_path,
+            "device_type": device_type
+        })
+        return f"Loaded {device_type} with sample '{sample_path}' on track {result.get('track_name', 'unknown')}: {result.get('device_name', 'unknown')}"
+    except Exception as e:
+        logger.error(f"Error loading {device_type} with sample: {str(e)}")
+        return f"Error loading {device_type} with sample: {str(e)}"
+
+@mcp.tool()
+def arm_track(ctx: Context, track_index: int, arm_state: bool = True) -> str:
+    """
+    Arm or disarm a track for recording.
+    
+    Parameters:
+    - track_index: The index of the track to arm/disarm
+    - arm_state: True to arm, False to disarm (default: True)
+    """
+    try:
+        ableton = get_ableton_connection()
+        result = ableton.send_command("arm_track", {
+            "track_index": track_index,
+            "arm_state": arm_state
+        })
+        arm_status = "armed" if result.get('armed', False) else "disarmed"
+        return f"Track {result.get('track_name', 'unknown')} is now {arm_status} for recording"
+    except Exception as e:
+        logger.error(f"Error arming track: {str(e)}")
+        return f"Error arming track: {str(e)}"
+
+@mcp.tool()
+def start_recording(ctx: Context) -> str:
+    """
+    Start recording in the Ableton session.
+    """
+    try:
+        ableton = get_ableton_connection()
+        result = ableton.send_command("start_recording", {})
+        status = "Recording started" if result.get('recording', False) else "Failed to start recording"
+        return f"{status} (playing: {result.get('playing', False)})"
+    except Exception as e:
+        logger.error(f"Error starting recording: {str(e)}")
+        return f"Error starting recording: {str(e)}"
+
+@mcp.tool()
+def stop_recording(ctx: Context) -> str:
+    """
+    Stop recording in the Ableton session.
+    """
+    try:
+        ableton = get_ableton_connection()
+        result = ableton.send_command("stop_recording", {})
+        status = "Recording stopped" if not result.get('recording', True) else "Failed to stop recording"
+        return f"{status} (playing: {result.get('playing', False)})"
+    except Exception as e:
+        logger.error(f"Error stopping recording: {str(e)}")
+        return f"Error stopping recording: {str(e)}"
 
 @mcp.tool()
 def add_notes_to_clip(

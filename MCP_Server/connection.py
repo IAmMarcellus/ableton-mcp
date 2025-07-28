@@ -183,6 +183,7 @@ class AbletonConnection:
         is_modifying_command = command_type in [
             "create_midi_track", "create_audio_track", "set_track_name",
             "create_clip", "add_notes_to_clip", "set_clip_name",
+            "load_audio_sample", "load_simpler_with_sample", "arm_track", "start_recording", "stop_recording",
             "set_tempo", "fire_clip", "stop_clip", "start_playback", "stop_playback",
             "load_browser_item", "load_drum_kit", "set_device_parameter",
             "set_eq_band", "set_eq_global", "apply_eq_preset", "create_return_track",
