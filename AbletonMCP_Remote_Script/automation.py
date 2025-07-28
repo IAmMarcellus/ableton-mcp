@@ -6,6 +6,23 @@ from .utils import get_track_by_index
 class AutomationMixin:
     """Mixin class containing automation-related methods for AbletonMCP"""
     
+    def _test_automation_method(self):
+        """Simple test method to verify AutomationMixin is working"""
+        return {"test": "automation_mixin_working"}
+    
+    def _test_minimal_arrangement_method(self):
+        """Minimal test method with no Ableton API calls to isolate the issue"""
+        return {
+            "status": "minimal_arrangement_test_working",
+            "timestamp": "test_successful",
+            "note": "This method makes no Ableton API calls"
+        }
+    
+    # NOTE: Arrangement View methods were removed due to Ableton Live API access restrictions.
+    # See ARRANGEMENT_TOOLS_LIMITATIONS.md for detailed documentation of the issues encountered.
+    # All arrangement-related API calls consistently returned "Unknown error" despite comprehensive
+    # debugging efforts including class recreation, method testing, and environment verification.
+    
     def _get_mixer_parameter(self, mixer_device, parameter_name):
         """Helper method to get mixer parameters correctly"""
         parameter = None

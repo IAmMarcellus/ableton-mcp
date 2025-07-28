@@ -20,6 +20,7 @@ from .track import TrackMixin
 from .device import DeviceMixin
 from .browser import BrowserMixin
 from .automation import AutomationMixin
+# from .arrangement import ArrangementViewMixin  # REMOVED: Using AutomationMixin workaround
 
 def get_ableton_connection_details(port: int = 9877) -> Tuple[str, int]:
     """Get the appropriate host and port for Ableton connection based on environment
@@ -259,7 +260,9 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                                  "set_device_parameter", "set_eq_band", "set_eq_global", "apply_eq_preset",
                                  "set_track_monitoring", "set_track_input_routing", "set_sidechain_routing",
                                  "set_clip_envelope", "clear_clip_envelope", "set_arrangement_automation", "clear_arrangement_automation",
-                                 "start_automation_recording", "stop_automation_recording", "draw_automation_curve", "add_automation_points"]:
+                                 "start_automation_recording", "stop_automation_recording", "draw_automation_curve", "add_automation_points",
+                                 "set_arrangement_loop", "set_arrangement_loop_enabled", "set_current_song_time", "jump_to_next_cue", "jump_to_prev_cue",
+                                 "create_cue_point", "delete_cue_point", "capture_and_insert_scene", "duplicate_arrangement_section", "set_time_signature"]:
                 # Use a thread-safe approach with a response queue
                 response_queue = queue.Queue()
                 
@@ -434,6 +437,39 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                             points = params.get("points", [])
                             target = params.get("target", "arrangement")
                             result = self._add_automation_points(track_index, device_name, parameter_name, points, target)
+                        elif command_type == "set_arrangement_loop":
+                            start_time = params.get("start_time", 0.0)
+                            length = params.get("length", 4.0)
+                            result = self._set_arrangement_loop(start_time, length)
+                        elif command_type == "set_arrangement_loop_enabled":
+                            enabled = params.get("enabled", True)
+                            result = self._set_arrangement_loop_enabled(enabled)
+                        elif command_type == "set_current_song_time":
+                            time = params.get("time", 0.0)
+                            result = self._set_current_song_time(time)
+                        elif command_type == "jump_to_next_cue":
+                            result = self._jump_to_next_cue()
+                        elif command_type == "jump_to_prev_cue":
+                            result = self._jump_to_prev_cue()
+                        elif command_type == "create_cue_point":
+                            time = params.get("time", 0.0)
+                            name = params.get("name", "")
+                            result = self._create_cue_point(time, name)
+                        elif command_type == "delete_cue_point":
+                            time = params.get("time", 0.0)
+                            result = self._delete_cue_point(time)
+                        elif command_type == "capture_and_insert_scene":
+                            scene_index = params.get("scene_index", None)
+                            result = self._capture_and_insert_scene(scene_index)
+                        elif command_type == "duplicate_arrangement_section":
+                            start_time = params.get("start_time", 0.0)
+                            end_time = params.get("end_time", 4.0)
+                            insert_time = params.get("insert_time", 8.0)
+                            result = self._duplicate_arrangement_section(start_time, end_time, insert_time)
+                        elif command_type == "set_time_signature":
+                            numerator = params.get("numerator", 4)
+                            denominator = params.get("denominator", 4)
+                            result = self._set_time_signature(numerator, denominator)
                         
                         # Put the result in the queue
                         response_queue.put({"status": "success", "result": result})
@@ -510,6 +546,19 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                 response["result"] = self._get_arrangement_automation(track_index, device_name, parameter_name)
             elif command_type == "get_automation_recording_status":
                 response["result"] = self._get_automation_recording_status()
+            elif command_type == "test_automation_method":
+                response["result"] = self._test_automation_method()
+            elif command_type == "test_minimal_arrangement_method":
+                response["result"] = self._test_minimal_arrangement_method()
+            elif command_type == "test_arrangement_method":
+                response["result"] = self._test_arrangement_method()
+            elif command_type == "test_copied_automation_method":
+                response["result"] = self._test_copied_automation_method()
+            elif command_type == "test_identical_automation_method":
+                # Test identical _get_automation_recording_status method in ArrangementViewMixin
+                response["result"] = self._get_automation_recording_status()
+            # NOTE: Arrangement View command routing removed due to API access restrictions.
+            # See ARRANGEMENT_TOOLS_LIMITATIONS.md for detailed documentation.
             else:
                 response["status"] = "error"
                 response["message"] = "Unknown command: " + command_type

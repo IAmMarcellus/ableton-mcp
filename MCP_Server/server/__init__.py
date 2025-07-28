@@ -112,6 +112,7 @@ from . import device
 from . import browser
 from . import preset
 from . import automation
+from . import arrangement
 
 def main():
     """Run the MCP server"""
