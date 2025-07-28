@@ -264,9 +264,12 @@ class BrowserMixin:
     def _load_browser_item(self, track_index, item_uri):
         """Load a browser item onto a track by its URI"""
         try:
+            self.log_message("DEBUG: Starting _load_browser_item with track_index={0}, item_uri={1}".format(track_index, item_uri))
+            
             # Get the track
             from .utils import get_track_by_index
             track = get_track_by_index(self._song, track_index)
+            self.log_message("DEBUG: Got track: {0}".format(track.name))
             
             # Access the application's browser instance
             app = self.application()
@@ -277,22 +280,36 @@ class BrowserMixin:
             if not hasattr(app, 'browser') or app.browser is None:
                 raise RuntimeError("Browser is not available in the Live application")
             
+            self.log_message("DEBUG: Browser is available")
+            
             # Find the browser item by URI
+            self.log_message("DEBUG: Searching for browser item with URI: {0}".format(item_uri))
             item = self._find_browser_item_by_uri(app.browser, item_uri)
             if not item:
+                self.log_message("DEBUG: Browser item NOT FOUND for URI: {0}".format(item_uri))
                 raise ValueError("Browser item with URI '{0}' not found".format(item_uri))
+            
+            self.log_message("DEBUG: Found browser item: {0} (loadable: {1})".format(
+                item.name if hasattr(item, 'name') else "Unknown",
+                item.is_loadable if hasattr(item, 'is_loadable') else "Unknown"
+            ))
             
             # Get device names before loading
             devices_before = [device.name for device in track.devices]
+            self.log_message("DEBUG: Devices before loading: {0}".format(devices_before))
             
             # Load the item onto the track
+            self.log_message("DEBUG: Attempting to load item onto track...")
             app.browser.load_item(item)
+            self.log_message("DEBUG: load_item() call completed")
             
             # Get device names after loading
             devices_after = [device.name for device in track.devices]
+            self.log_message("DEBUG: Devices after loading: {0}".format(devices_after))
             
             # Determine what was loaded
             new_devices = [device for device in devices_after if device not in devices_before]
+            self.log_message("DEBUG: New devices detected: {0}".format(new_devices))
             
             return {
                 "loaded": True,
