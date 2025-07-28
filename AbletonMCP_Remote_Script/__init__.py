@@ -19,6 +19,7 @@ from .session import SessionMixin
 from .track import TrackMixin
 from .device import DeviceMixin
 from .browser import BrowserMixin
+from .automation import AutomationMixin
 
 def get_ableton_connection_details(port: int = 9877) -> Tuple[str, int]:
     """Get the appropriate host and port for Ableton connection based on environment
@@ -72,7 +73,7 @@ def create_instance(c_instance):
     return AbletonMCP(c_instance)
 
 
-class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserMixin):
+class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserMixin, AutomationMixin):
     """AbletonMCP Remote Script for Ableton Live - Modular Version"""
     
     def __init__(self, c_instance):
@@ -250,11 +251,15 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                 track_index = params.get("track_index", 0)
                 response["result"] = self._get_track_info(track_index)
             # Commands that modify Live's state should be scheduled on the main thread
-            elif command_type in ["create_midi_track", "set_track_name", 
+            elif command_type in ["create_midi_track", "create_audio_track", "set_track_name", 
                                  "create_clip", "add_notes_to_clip", "set_clip_name", 
+                                 "load_audio_sample", "load_simpler_with_sample", "arm_track", "start_recording", "stop_recording",
                                  "set_tempo", "fire_clip", "stop_clip",
                                  "start_playback", "stop_playback", "load_browser_item", "create_return_track", "set_send_level", "set_track_volume",
-                                 "set_device_parameter", "set_eq_band", "set_eq_global", "apply_eq_preset"]:
+                                 "set_device_parameter", "set_eq_band", "set_eq_global", "apply_eq_preset",
+                                 "set_track_monitoring", "set_track_input_routing", "set_sidechain_routing",
+                                 "set_clip_envelope", "clear_clip_envelope", "set_arrangement_automation", "clear_arrangement_automation",
+                                 "start_automation_recording", "stop_automation_recording", "draw_automation_curve", "add_automation_points"]:
                 # Use a thread-safe approach with a response queue
                 response_queue = queue.Queue()
                 
@@ -265,6 +270,9 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                         if command_type == "create_midi_track":
                             index = params.get("index", -1)
                             result = self._create_midi_track(index)
+                        elif command_type == "create_audio_track":
+                            index = params.get("index", -1)
+                            result = self._create_audio_track(index)
                         elif command_type == "set_track_name":
                             track_index = params.get("track_index", 0)
                             name = params.get("name", "")
@@ -284,6 +292,24 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                             clip_index = params.get("clip_index", 0)
                             name = params.get("name", "")
                             result = self._set_clip_name(track_index, clip_index, name)
+                        elif command_type == "load_audio_sample":
+                            track_index = params.get("track_index", 0)
+                            clip_index = params.get("clip_index", 0)
+                            sample_path = params.get("sample_path", "")
+                            result = self._load_audio_sample(track_index, clip_index, sample_path)
+                        elif command_type == "load_simpler_with_sample":
+                            track_index = params.get("track_index", 0)
+                            sample_path = params.get("sample_path", "")
+                            device_type = params.get("device_type", "Simpler")
+                            result = self._load_simpler_with_sample(track_index, sample_path, device_type)
+                        elif command_type == "arm_track":
+                            track_index = params.get("track_index", 0)
+                            arm_state = params.get("arm_state", True)
+                            result = self._arm_track(track_index, arm_state)
+                        elif command_type == "start_recording":
+                            result = self._start_recording()
+                        elif command_type == "stop_recording":
+                            result = self._stop_recording()
                         elif command_type == "set_tempo":
                             tempo = params.get("tempo", 120.0)
                             result = self._set_tempo(tempo)
@@ -346,6 +372,68 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                             track_index = params.get("track_index", 0)
                             value = params.get("value", 0.0)
                             result = self._set_track_volume(track_index, value)
+                        elif command_type == "set_track_monitoring":
+                            track_index = params.get("track_index", 0)
+                            monitoring_state = params.get("monitoring_state", "Auto")
+                            result = self._set_track_monitoring(track_index, monitoring_state)
+                        elif command_type == "set_track_input_routing":
+                            track_index = params.get("track_index", 0)
+                            input_type = params.get("input_type", "")
+                            input_channel = params.get("input_channel", None)
+                            result = self._set_track_input_routing(track_index, input_type, input_channel)
+                        elif command_type == "set_sidechain_routing":
+                            track_index = params.get("track_index", 0)
+                            device_index = params.get("device_index", 0)
+                            sidechain_track_index = params.get("sidechain_track_index", 0)
+                            result = self._set_sidechain_routing(track_index, device_index, sidechain_track_index)
+                        # Automation commands
+                        elif command_type == "set_clip_envelope":
+                            track_index = params.get("track_index", 0)
+                            clip_index = params.get("clip_index", 0)
+                            device_name = params.get("device_name", "")
+                            parameter_name = params.get("parameter_name", "")
+                            envelope_points = params.get("envelope_points", [])
+                            result = self._set_clip_envelope(track_index, clip_index, device_name, parameter_name, envelope_points)
+                        elif command_type == "clear_clip_envelope":
+                            track_index = params.get("track_index", 0)
+                            clip_index = params.get("clip_index", 0)
+                            device_name = params.get("device_name", "")
+                            parameter_name = params.get("parameter_name", "")
+                            result = self._clear_clip_envelope(track_index, clip_index, device_name, parameter_name)
+                        elif command_type == "set_arrangement_automation":
+                            track_index = params.get("track_index", 0)
+                            device_name = params.get("device_name", "")
+                            parameter_name = params.get("parameter_name", "")
+                            envelope_points = params.get("envelope_points", [])
+                            result = self._set_arrangement_automation(track_index, device_name, parameter_name, envelope_points)
+                        elif command_type == "clear_arrangement_automation":
+                            track_index = params.get("track_index", 0)
+                            device_name = params.get("device_name", "")
+                            parameter_name = params.get("parameter_name", "")
+                            result = self._clear_arrangement_automation(track_index, device_name, parameter_name)
+                        elif command_type == "start_automation_recording":
+                            track_index = params.get("track_index", None)
+                            result = self._start_automation_recording(track_index)
+                        elif command_type == "stop_automation_recording":
+                            result = self._stop_automation_recording()
+                        elif command_type == "draw_automation_curve":
+                            track_index = params.get("track_index", 0)
+                            device_name = params.get("device_name", "")
+                            parameter_name = params.get("parameter_name", "")
+                            start_time = params.get("start_time", 0.0)
+                            end_time = params.get("end_time", 4.0)
+                            start_value = params.get("start_value", 0.0)
+                            end_value = params.get("end_value", 1.0)
+                            curve_type = params.get("curve_type", "linear")
+                            num_points = params.get("num_points", 10)
+                            result = self._draw_automation_curve(track_index, device_name, parameter_name, start_time, end_time, start_value, end_value, curve_type, num_points)
+                        elif command_type == "add_automation_points":
+                            track_index = params.get("track_index", 0)
+                            device_name = params.get("device_name", "")
+                            parameter_name = params.get("parameter_name", "")
+                            points = params.get("points", [])
+                            target = params.get("target", "arrangement")
+                            result = self._add_automation_points(track_index, device_name, parameter_name, points, target)
                         
                         # Put the result in the queue
                         response_queue.put({"status": "success", "result": result})
@@ -395,6 +483,33 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                 track_index = params.get("track_index", 0)
                 device_index = params.get("device_index", 0)
                 response["result"] = self._get_device_parameters(track_index, device_index)
+            elif command_type == "get_track_monitoring":
+                track_index = params.get("track_index", 0)
+                response["result"] = self._get_track_monitoring(track_index)
+            elif command_type == "get_track_input_routing":
+                track_index = params.get("track_index", 0)
+                response["result"] = self._get_track_input_routing(track_index)
+            elif command_type == "get_sidechain_routing":
+                track_index = params.get("track_index", 0)
+                device_index = params.get("device_index", 0)
+                response["result"] = self._get_sidechain_routing(track_index, device_index)
+            elif command_type == "get_track_routing_info":
+                track_index = params.get("track_index", 0)
+                response["result"] = self._get_track_routing_info(track_index)
+            # Read-only automation commands
+            elif command_type == "get_clip_envelope":
+                track_index = params.get("track_index", 0)
+                clip_index = params.get("clip_index", 0)
+                device_name = params.get("device_name", "")
+                parameter_name = params.get("parameter_name", "")
+                response["result"] = self._get_clip_envelope(track_index, clip_index, device_name, parameter_name)
+            elif command_type == "get_arrangement_automation":
+                track_index = params.get("track_index", 0)
+                device_name = params.get("device_name", "")
+                parameter_name = params.get("parameter_name", "")
+                response["result"] = self._get_arrangement_automation(track_index, device_name, parameter_name)
+            elif command_type == "get_automation_recording_status":
+                response["result"] = self._get_automation_recording_status()
             else:
                 response["status"] = "error"
                 response["message"] = "Unknown command: " + command_type
