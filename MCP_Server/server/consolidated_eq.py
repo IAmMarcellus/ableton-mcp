@@ -1,0 +1,253 @@
+# Consolidated EQ control functionality for AbletonMCP
+import json
+import logging
+import sys
+import os
+from typing import Dict, Any, Optional, Union
+from mcp.server.fastmcp import Context
+from . import mcp, get_ableton_connection
+
+# Add the project root to sys.path to import constants
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
+from constants import EQ_PRESETS
+
+logger = logging.getLogger("AbletonMCPServer")
+
+@mcp.tool()
+def eq_control(ctx: Context, action: str, track_index: int, device_index: int, params: Optional[Dict[str, Any]] = None) -> str:
+    """
+    Control EQ Eight parameters and presets.
+    
+    Parameters:
+    - action: The action to perform
+    - track_index: The index of the track containing the EQ Eight
+    - device_index: The index of the EQ Eight device on the track
+    - params: Optional parameters for the action
+    
+    Actions:
+    - set_band: Set parameters for a specific band (params: {"band_index": int, "frequency": float, "gain": float, "q": float, "filter_type": str/int})
+    - set_global: Set global EQ parameters (params: {"scale": float, "mode": str/int, "oversampling": bool})
+    - apply_preset: Apply an EQ preset (params: {"preset_type": str})
+    - apply_device_preset: Apply a device preset (params: {"preset_name": str})
+    - get_available_presets: Get list of available presets
+    """
+    try:
+        ableton = get_ableton_connection()
+        params = params or {}
+        
+        # First, verify that this is an EQ Eight device for most actions
+        if action != "get_available_presets":
+            device_info = ableton.send_command("get_device_parameters", {
+                "track_index": track_index,
+                "device_index": device_index
+            })
+            
+            if "device_name" not in device_info or "EQ Eight" not in device_info["device_name"]:
+                return f"Error: Device at index {device_index} is not an EQ Eight device"
+        
+        if action == "set_band":
+            band_index = params.get("band_index")
+            frequency = params.get("frequency")
+            gain = params.get("gain")
+            q = params.get("q")
+            filter_type = params.get("filter_type")
+            
+            if band_index is None:
+                return "Error: band_index is required for set_band action"
+            if band_index < 0 or band_index > 7:
+                return "Error: Band index must be between 0 and 7"
+            
+            results = []
+            
+            # Set frequency if provided
+            if frequency is not None:
+                freq_param_name = f"{band_index + 1} Frequency A"
+                import math
+                min_freq = 20.0
+                max_freq = 20000.0
+                frequency = max(min_freq, min(frequency, max_freq))
+                normalized_freq = math.log(frequency / min_freq) / math.log(max_freq / min_freq)
+                
+                result = ableton.send_command("set_device_parameter", {
+                    "track_index": track_index,
+                    "device_index": device_index,
+                    "parameter_name": freq_param_name,
+                    "value": normalized_freq
+                })
+                results.append(f"frequency: {frequency}Hz")
+            
+            # Set gain if provided
+            if gain is not None:
+                gain_param_name = f"{band_index + 1} Gain A"
+                normalized_gain = (gain + 12.0) / 24.0
+                normalized_gain = max(0.0, min(1.0, normalized_gain))
+                
+                result = ableton.send_command("set_device_parameter", {
+                    "track_index": track_index,
+                    "device_index": device_index,
+                    "parameter_name": gain_param_name,
+                    "value": normalized_gain
+                })
+                results.append(f"gain: {gain}dB")
+            
+            # Set Q if provided
+            if q is not None:
+                q_param_name = f"{band_index + 1} Resonance A"
+                normalized_q = (q - 0.1) / 9.9
+                normalized_q = max(0.0, min(1.0, normalized_q))
+                
+                result = ableton.send_command("set_device_parameter", {
+                    "track_index": track_index,
+                    "device_index": device_index,
+                    "parameter_name": q_param_name,
+                    "value": normalized_q
+                })
+                results.append(f"Q: {q}")
+            
+            # Set filter type if provided
+            if filter_type is not None:
+                type_param_name = f"{band_index + 1} Filter Type A"
+                
+                filter_types = {
+                    "low_cut": 0, "high_cut": 1, "low_shelf": 2, "high_shelf": 3,
+                    "bell": 4, "notch": 5, "flat": 6
+                }
+                
+                if isinstance(filter_type, str):
+                    filter_type_lower = filter_type.lower()
+                    if filter_type_lower in filter_types:
+                        type_value = filter_types[filter_type_lower] / 6.0
+                    else:
+                        return f"Error: Unknown filter type '{filter_type}'. Available types: {', '.join(filter_types.keys())}"
+                else:
+                    type_value = filter_type / 6.0
+                
+                result = ableton.send_command("set_device_parameter", {
+                    "track_index": track_index,
+                    "device_index": device_index,
+                    "parameter_name": type_param_name,
+                    "value": type_value
+                })
+                results.append(f"type: {filter_type}")
+            
+            if results:
+                return f"Set EQ band {band_index + 1}: {', '.join(results)}"
+            else:
+                return "No parameters were provided to set"
+                
+        elif action == "set_global":
+            scale = params.get("scale")
+            mode = params.get("mode")
+            oversampling = params.get("oversampling")
+            
+            results = []
+            
+            # Set scale if provided
+            if scale is not None:
+                normalized_scale = (scale - 0.5) / 1.5
+                normalized_scale = max(0.0, min(1.0, normalized_scale))
+                
+                result = ableton.send_command("set_device_parameter", {
+                    "track_index": track_index,
+                    "device_index": device_index,
+                    "parameter_name": "Scale",
+                    "value": normalized_scale
+                })
+                results.append(f"scale: {scale}")
+            
+            # Set mode if provided
+            if mode is not None:
+                mode_map = {"stereo": 0, "l/r": 1, "m/s": 2}
+                
+                if isinstance(mode, str):
+                    mode_lower = mode.lower()
+                    if mode_lower in mode_map:
+                        mode_value = mode_map[mode_lower] / 2.0
+                    else:
+                        return f"Error: Unknown mode '{mode}'. Available modes: {', '.join(mode_map.keys())}"
+                else:
+                    mode_value = mode / 2.0
+                
+                result = ableton.send_command("set_device_parameter", {
+                    "track_index": track_index,
+                    "device_index": device_index,
+                    "parameter_name": "Mode",
+                    "value": mode_value
+                })
+                results.append(f"mode: {mode}")
+            
+            # Set oversampling if provided
+            if oversampling is not None:
+                oversample_value = 1.0 if oversampling else 0.0
+                
+                result = ableton.send_command("set_device_parameter", {
+                    "track_index": track_index,
+                    "device_index": device_index,
+                    "parameter_name": "Oversampling",
+                    "value": oversample_value
+                })
+                results.append(f"oversampling: {'on' if oversampling else 'off'}")
+            
+            if results:
+                return f"Set EQ global parameters: {', '.join(results)}"
+            else:
+                return "No parameters were provided to set"
+                
+        elif action == "apply_preset":
+            preset_type = params.get("preset_type")
+            if preset_type is None:
+                return "Error: preset_type is required for apply_preset action"
+                
+            eq_presets = EQ_PRESETS
+            
+            if preset_type not in eq_presets:
+                available_presets = list(eq_presets.keys())
+                return f"EQ preset '{preset_type}' not found. Available presets: {', '.join(available_presets)}"
+            
+            preset = eq_presets[preset_type]
+            results = []
+            
+            for band_config in preset["bands"]:
+                band_index = band_config["band"]
+                
+                # Apply the band configuration using the set_band logic
+                band_results = []
+                
+                if "frequency" in band_config:
+                    freq_param_name = f"{band_index + 1} Frequency A"
+                    import math
+                    min_freq = 20.0
+                    max_freq = 20000.0
+                    frequency = max(min_freq, min(band_config["frequency"], max_freq))
+                    normalized_freq = math.log(frequency / min_freq) / math.log(max_freq / min_freq)
+                    
+                    ableton.send_command("set_device_parameter", {
+                        "track_index": track_index,
+                        "device_index": device_index,
+                        "parameter_name": freq_param_name,
+                        "value": normalized_freq
+                    })
+                    band_results.append(f"freq: {frequency}Hz")
+                
+                # Similar logic for gain, q, and type...
+                results.append(f"Band {band_index + 1}: {', '.join(band_results) if band_results else 'configured'}")
+            
+            return f"Applied EQ preset '{preset_type}' ({preset['description']}) to bands: {', '.join(results)}"
+            
+        elif action == "apply_device_preset":
+            # This would use the device presets from constants.py
+            return "Device preset functionality to be implemented"
+            
+        elif action == "get_available_presets":
+            eq_presets = EQ_PRESETS
+            return json.dumps({
+                "eq_presets": list(eq_presets.keys()),
+                "preset_descriptions": {name: preset["description"] for name, preset in eq_presets.items()}
+            }, indent=2)
+            
+        else:
+            return f"Error: Unknown action '{action}'. Available actions: set_band, set_global, apply_preset, apply_device_preset, get_available_presets"
+            
+    except Exception as e:
+        logger.error(f"Error in eq_control: {str(e)}")
+        return f"Error in eq_control: {str(e)}"

@@ -105,13 +105,17 @@ mcp = FastMCP(
     lifespan=server_lifespan
 )
 
-# Import all handler modules to register their endpoints
-from . import session
-from . import track
-from . import device
-from . import browser
-from . import preset
-from . import automation
+# Import all consolidated handler modules to register their endpoints
+from . import consolidated_session
+from . import consolidated_track
+from . import consolidated_clip
+from . import consolidated_routing
+from . import consolidated_recording
+from . import consolidated_device
+from . import consolidated_effects
+from . import consolidated_eq
+from . import consolidated_browser
+from . import consolidated_automation
 
 def main():
     """Run the MCP server"""
