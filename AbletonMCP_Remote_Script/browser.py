@@ -278,18 +278,54 @@ class BrowserMixin:
                 raise RuntimeError("Browser is not available in the Live application")
             
             # Find the browser item by URI
+            self.log_message("Searching for browser item with URI: {0}".format(item_uri))
             item = self._find_browser_item_by_uri(app.browser, item_uri)
             if not item:
+                # Log available browser categories for debugging
+                browser_attrs = [attr for attr in dir(app.browser) if not attr.startswith('_')]
+                self.log_message("Available browser attributes: {0}".format(browser_attrs))
                 raise ValueError("Browser item with URI '{0}' not found".format(item_uri))
+            
+            self.log_message("Found browser item: {0}".format(item.name if hasattr(item, 'name') else 'Unknown'))
             
             # Get device names before loading
             devices_before = [device.name for device in track.devices]
+            self.log_message("Devices before loading: {0}".format(devices_before))
             
-            # Load the item onto the track
-            app.browser.load_item(item)
+            # Ensure the target track is selected before loading
+            if hasattr(self._song, 'view') and hasattr(self._song.view, 'selected_track'):
+                self._song.view.selected_track = track
+                self.log_message("Selected track {0} for loading".format(track_index))
+            
+            # Load the item - try multiple approaches
+            try:
+                # Method 1: Direct browser load_item
+                app.browser.load_item(item)
+                self.log_message("Used browser.load_item() method")
+            except Exception as e1:
+                self.log_message("browser.load_item() failed: {0}".format(str(e1)))
+                try:
+                    # Method 2: Try with preview_item first
+                    if hasattr(app.browser, 'preview_item'):
+                        app.browser.preview_item(item)
+                    app.browser.load_item(item)
+                    self.log_message("Used preview_item + load_item method")
+                except Exception as e2:
+                    self.log_message("preview_item + load_item failed: {0}".format(str(e2)))
+                    # Method 3: Try drag and drop simulation
+                    if hasattr(item, 'action') and hasattr(item.action, 'load_or_preview'):
+                        item.action.load_or_preview()
+                        self.log_message("Used item.action.load_or_preview() method")
+                    else:
+                        raise e1  # Re-raise original exception
+            
+            # Wait a moment for the device to load
+            import time
+            time.sleep(0.1)
             
             # Get device names after loading
             devices_after = [device.name for device in track.devices]
+            self.log_message("Devices after loading: {0}".format(devices_after))
             
             # Determine what was loaded
             new_devices = [device for device in devices_after if device not in devices_before]
@@ -325,31 +361,20 @@ class BrowserMixin:
                     if result:
                         return result
             
-            # If this is the browser root, check standard categories
-            if hasattr(browser_or_item, 'instruments'):
-                result = self._find_browser_item_by_uri(browser_or_item.instruments, uri, max_depth, current_depth + 1)
-                if result:
-                    return result
+            # If this is the browser root, check ALL available categories
+            browser_categories = [
+                'instruments', 'sounds', 'drums', 'audio_effects', 'midi_effects',
+                'plugins', 'clips', 'current_project', 'max_for_live', 'packs', 
+                'samples', 'user_library'
+            ]
             
-            if hasattr(browser_or_item, 'sounds'):
-                result = self._find_browser_item_by_uri(browser_or_item.sounds, uri, max_depth, current_depth + 1)
-                if result:
-                    return result
-            
-            if hasattr(browser_or_item, 'drums'):
-                result = self._find_browser_item_by_uri(browser_or_item.drums, uri, max_depth, current_depth + 1)
-                if result:
-                    return result
-            
-            if hasattr(browser_or_item, 'audio_effects'):
-                result = self._find_browser_item_by_uri(browser_or_item.audio_effects, uri, max_depth, current_depth + 1)
-                if result:
-                    return result
-            
-            if hasattr(browser_or_item, 'midi_effects'):
-                result = self._find_browser_item_by_uri(browser_or_item.midi_effects, uri, max_depth, current_depth + 1)
-                if result:
-                    return result
+            for category in browser_categories:
+                if hasattr(browser_or_item, category):
+                    category_item = getattr(browser_or_item, category)
+                    if category_item:
+                        result = self._find_browser_item_by_uri(category_item, uri, max_depth, current_depth + 1)
+                        if result:
+                            return result
             
             return None
             

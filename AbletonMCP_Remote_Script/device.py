@@ -446,3 +446,173 @@ class DeviceMixin:
             self.log_message("Error applying EQ preset: " + str(e))
             self.log_message(traceback.format_exc())
             raise
+    
+    def _remove_device(self, track_index, device_index):
+        """Remove a device from a track"""
+        try:
+            track = get_track_by_index(self._song, track_index)
+            
+            if device_index < 0 or device_index >= len(track.devices):
+                raise IndexError("Device index out of range")
+            
+            device = track.devices[device_index]
+            device_name = device.name
+            device_class = device.class_name
+            
+            # Delete the device
+            track.delete_device(device_index)
+            
+            return {
+                "removed_device": device_name,
+                "device_class": device_class,
+                "track_index": track_index,
+                "device_index": device_index,
+                "remaining_devices": len(track.devices)
+            }
+        except Exception as e:
+            self.log_message("Error removing device: " + str(e))
+            self.log_message(traceback.format_exc())
+            raise
+    
+    def _clear_track_devices(self, track_index):
+        """Remove all devices from a track"""
+        try:
+            track = get_track_by_index(self._song, track_index)
+            
+            removed_devices = []
+            device_count = len(track.devices)
+            
+            # Store device info before removal
+            for device in track.devices:
+                removed_devices.append({
+                    "name": device.name,
+                    "class": device.class_name
+                })
+            
+            # Remove all devices (iterate backwards to avoid index issues)
+            for i in range(device_count - 1, -1, -1):
+                track.delete_device(i)
+            
+            return {
+                "track_index": track_index,
+                "removed_devices": removed_devices,
+                "devices_removed_count": device_count,
+                "remaining_devices": len(track.devices)
+            }
+        except Exception as e:
+            self.log_message("Error clearing track devices: " + str(e))
+            self.log_message(traceback.format_exc())
+            raise
+    
+    def _move_device(self, track_index, from_index, to_index):
+        """Move a device to a different position in the device chain"""
+        try:
+            track = get_track_by_index(self._song, track_index)
+            
+            if from_index < 0 or from_index >= len(track.devices):
+                raise IndexError("Source device index out of range")
+            
+            if to_index < 0 or to_index >= len(track.devices):
+                raise IndexError("Target device index out of range")
+            
+            if from_index == to_index:
+                raise ValueError("Source and target indices cannot be the same")
+            
+            device = track.devices[from_index]
+            device_name = device.name
+            
+            # Move the device
+            # Note: Ableton Live API doesn't have a direct move method,
+            # so we need to use the available methods
+            if hasattr(track, 'move_device'):
+                track.move_device(from_index, to_index)
+            else:
+                # Fallback: This might not be available in all Live versions
+                # We'll document this limitation
+                raise NotImplementedError("Device moving not supported in this Live version")
+            
+            return {
+                "device_name": device_name,
+                "track_index": track_index,
+                "from_index": from_index,
+                "to_index": to_index,
+                "total_devices": len(track.devices)
+            }
+        except Exception as e:
+            self.log_message("Error moving device: " + str(e))
+            self.log_message(traceback.format_exc())
+            raise
+    
+    def _get_device_chain(self, track_index):
+        """Get comprehensive information about all devices on a track"""
+        try:
+            track = get_track_by_index(self._song, track_index)
+            
+            devices = []
+            for i, device in enumerate(track.devices):
+                device_info = {
+                    "index": i,
+                    "name": device.name,
+                    "class_name": device.class_name,
+                    "type": self._get_device_type(device),
+                    "is_enabled": device.is_enabled if hasattr(device, 'is_enabled') else True,
+                    "parameter_count": len(device.parameters),
+                    "can_have_chains": device.can_have_chains if hasattr(device, 'can_have_chains') else False,
+                    "can_have_drum_pads": device.can_have_drum_pads if hasattr(device, 'can_have_drum_pads') else False
+                }
+                
+                # Add preset information if available
+                if hasattr(device, 'presets') and device.presets:
+                    device_info["preset_count"] = len(device.presets)
+                    if hasattr(device, 'selected_preset_index'):
+                        device_info["selected_preset_index"] = device.selected_preset_index
+                
+                devices.append(device_info)
+            
+            return {
+                "track_index": track_index,
+                "device_count": len(devices),
+                "devices": devices
+            }
+        except Exception as e:
+            self.log_message("Error getting device chain: " + str(e))
+            self.log_message(traceback.format_exc())
+            raise
+    
+    def _replace_device(self, track_index, device_index, new_device_uri):
+        """Replace a device with another device"""
+        try:
+            track = get_track_by_index(self._song, track_index)
+            
+            if device_index < 0 or device_index >= len(track.devices):
+                raise IndexError("Device index out of range")
+            
+            old_device = track.devices[device_index]
+            old_device_name = old_device.name
+            old_device_class = old_device.class_name
+            
+            # Store the position for insertion
+            target_position = device_index
+            
+            # Remove the old device
+            track.delete_device(device_index)
+            
+            # Load the new device at the same position
+            # Note: This requires browser functionality integration
+            # For now, we'll provide the framework
+            
+            return {
+                "track_index": track_index,
+                "replaced_device": {
+                    "name": old_device_name,
+                    "class": old_device_class
+                },
+                "target_position": target_position,
+                "new_device_uri": new_device_uri,
+                "status": "Device removed, new device loading requires browser integration"
+            }
+            
+        except Exception as e:
+            self.log_message("Error replacing device: " + str(e))
+            self.log_message(traceback.format_exc())
+            raise

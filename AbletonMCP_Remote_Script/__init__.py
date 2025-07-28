@@ -268,7 +268,7 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                                  "set_track_monitoring", "set_track_input_routing", "set_sidechain_routing",
                                  "set_clip_envelope", "clear_clip_envelope", "set_arrangement_automation", "clear_arrangement_automation",
                                  "start_automation_recording", "stop_automation_recording", "draw_automation_curve", "add_automation_points",
-                                 "group_tracks", "ungroup_tracks"]:
+                                 "group_tracks", "ungroup_tracks", "remove_device", "clear_track_devices", "move_device", "replace_device"]:
                 # Use a thread-safe approach with a response queue
                 response_queue = queue.Queue()
                 
@@ -449,6 +449,24 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                         elif command_type == "ungroup_tracks":
                             group_track_index = params.get("group_track_index", 0)
                             result = self._ungroup_tracks(group_track_index)
+                        # Device management commands
+                        elif command_type == "remove_device":
+                            track_index = params.get("track_index", 0)
+                            device_index = params.get("device_index", 0)
+                            result = self._remove_device(track_index, device_index)
+                        elif command_type == "clear_track_devices":
+                            track_index = params.get("track_index", 0)
+                            result = self._clear_track_devices(track_index)
+                        elif command_type == "move_device":
+                            track_index = params.get("track_index", 0)
+                            from_index = params.get("from_index", 0)
+                            to_index = params.get("to_index", 0)
+                            result = self._move_device(track_index, from_index, to_index)
+                        elif command_type == "replace_device":
+                            track_index = params.get("track_index", 0)
+                            device_index = params.get("device_index", 0)
+                            new_device_uri = params.get("new_device_uri", "")
+                            result = self._replace_device(track_index, device_index, new_device_uri)
                         
                         # Put the result in the queue
                         response_queue.put({"status": "success", "result": result})
@@ -498,6 +516,9 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                 track_index = params.get("track_index", 0)
                 device_index = params.get("device_index", 0)
                 response["result"] = self._get_device_parameters(track_index, device_index)
+            elif command_type == "get_device_chain":
+                track_index = params.get("track_index", 0)
+                response["result"] = self._get_device_chain(track_index)
             elif command_type == "get_track_monitoring":
                 track_index = params.get("track_index", 0)
                 response["result"] = self._get_track_monitoring(track_index)

@@ -532,3 +532,121 @@ def get_parameter_suggestions(ctx: Context, track_index: int, device_index: int)
     except Exception as e:
         logger.error(f"Error getting parameter suggestions: {str(e)}")
         return {"error": f"Error getting parameter suggestions: {str(e)}"}
+
+# Device Management Tools
+
+@mcp.tool()
+def remove_device(ctx: Context, track_index: int, device_index: int) -> str:
+    """
+    Remove a device from a track.
+    
+    Parameters:
+    - track_index: The index of the track containing the device
+    - device_index: The index of the device to remove
+    """
+    try:
+        ableton = get_ableton_connection()
+        result = ableton.send_command("remove_device", {
+            "track_index": track_index,
+            "device_index": device_index
+        })
+        
+        return f"Removed device '{result.get('removed_device', 'unknown')}' from track {track_index}. Remaining devices: {result.get('remaining_devices', 0)}"
+    except Exception as e:
+        logger.error(f"Error removing device: {str(e)}")
+        return f"Error removing device: {str(e)}"
+
+@mcp.tool()
+def clear_track_devices(ctx: Context, track_index: int) -> str:
+    """
+    Remove all devices from a track.
+    
+    Parameters:
+    - track_index: The index of the track to clear devices from
+    """
+    try:
+        ableton = get_ableton_connection()
+        result = ableton.send_command("clear_track_devices", {
+            "track_index": track_index
+        })
+        
+        removed_count = result.get('devices_removed_count', 0)
+        removed_devices = result.get('removed_devices', [])
+        device_names = [d.get('name', 'unknown') for d in removed_devices]
+        
+        if removed_count > 0:
+            return f"Removed {removed_count} devices from track {track_index}: {', '.join(device_names)}"
+        else:
+            return f"No devices to remove from track {track_index}"
+    except Exception as e:
+        logger.error(f"Error clearing track devices: {str(e)}")
+        return f"Error clearing track devices: {str(e)}"
+
+@mcp.tool()
+def move_device(ctx: Context, track_index: int, from_index: int, to_index: int) -> str:
+    """
+    Move a device to a different position in the device chain.
+    
+    Parameters:
+    - track_index: The index of the track containing the device
+    - from_index: The current index of the device to move
+    - to_index: The target index to move the device to
+    """
+    try:
+        ableton = get_ableton_connection()
+        result = ableton.send_command("move_device", {
+            "track_index": track_index,
+            "from_index": from_index,
+            "to_index": to_index
+        })
+        
+        return f"Moved device '{result.get('device_name', 'unknown')}' from position {from_index} to position {to_index} on track {track_index}"
+    except Exception as e:
+        logger.error(f"Error moving device: {str(e)}")
+        return f"Error moving device: {str(e)}"
+
+@mcp.tool()
+def get_device_chain(ctx: Context, track_index: int) -> Dict[str, Any]:
+    """
+    Get comprehensive information about all devices on a track.
+    
+    Parameters:
+    - track_index: The index of the track to get device chain information for
+    
+    Returns:
+    - Dictionary with device chain information
+    """
+    try:
+        ableton = get_ableton_connection()
+        result = ableton.send_command("get_device_chain", {
+            "track_index": track_index
+        })
+        
+        return result
+    except Exception as e:
+        logger.error(f"Error getting device chain: {str(e)}")
+        return {"error": f"Error getting device chain: {str(e)}"}
+
+@mcp.tool()
+def replace_device(ctx: Context, track_index: int, device_index: int, new_device_uri: str) -> str:
+    """
+    Replace a device with another device.
+    
+    Parameters:
+    - track_index: The index of the track containing the device to replace
+    - device_index: The index of the device to replace
+    - new_device_uri: The URI of the new device to load
+    """
+    try:
+        ableton = get_ableton_connection()
+        result = ableton.send_command("replace_device", {
+            "track_index": track_index,
+            "device_index": device_index,
+            "new_device_uri": new_device_uri
+        })
+        
+        replaced_device = result.get('replaced_device', {})
+        return f"Replaced device '{replaced_device.get('name', 'unknown')}' at position {device_index} on track {track_index}. Status: {result.get('status', 'unknown')}"
+    except Exception as e:
+        logger.error(f"Error replacing device: {str(e)}")
+        return f"Error replacing device: {str(e)}"
