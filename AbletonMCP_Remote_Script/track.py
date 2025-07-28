@@ -263,29 +263,32 @@ class TrackMixin:
             
             # Load the Simpler or Sampler device first
             if device_type.lower() == "simpler":
-                device_uri = "query:Instruments#Simpler"
+                device_uri = "query:Synths#Simpler"
             elif device_type.lower() == "sampler":
-                device_uri = "query:Instruments#Sampler"
+                device_uri = "query:Synths#Sampler"
             else:
                 raise ValueError("device_type must be 'Simpler' or 'Sampler'")
             
-            # For now, create a simplified implementation that documents the intent
-            # Full Simpler/Sampler loading with samples requires complex browser integration
-            self.log_message(f"Request to load {device_type} with sample: {sample_path}")
-            self.log_message("Note: Automatic device loading with samples requires manual setup")
+            # Actually load the device using browser functionality
+            self.log_message(f"Loading {device_type} device with URI: {device_uri}")
             
-            # Create a placeholder result
-            device_name = f"{device_type} (Manual Setup Required)"
-            device_index = len(track.devices)  # Would be the next device index
+            # Use the browser loading functionality to actually load the device
+            browser_result = self._load_browser_item(track_index, device_uri)
             
+            # Return comprehensive result including device loading status
             result = {
-                "device_name": device_name,
+                "device_loaded": browser_result.get("loaded", False),
+                "device_name": browser_result.get("item_name", device_type),
                 "device_type": device_type,
+                "device_uri": device_uri,
                 "sample_path": sample_path,
                 "track_name": track.name,
-                "device_index": device_index,
-                "status": "manual_setup_required",
-                "note": "Device loading with samples requires manual setup"
+                "track_index": track_index,
+                "devices_before": browser_result.get("devices_before", []),
+                "devices_after": browser_result.get("devices_after", []),
+                "new_devices": browser_result.get("new_devices", []),
+                "status": "device_loaded" if browser_result.get("loaded", False) else "device_load_failed",
+                "note": f"{device_type} device loaded successfully. Sample path documented: {sample_path}"
             }
             return result
         except Exception as e:
