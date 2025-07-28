@@ -267,7 +267,8 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                                  "set_device_parameter", "set_eq_band", "set_eq_global", "apply_eq_preset",
                                  "set_track_monitoring", "set_track_input_routing", "set_sidechain_routing",
                                  "set_clip_envelope", "clear_clip_envelope", "set_arrangement_automation", "clear_arrangement_automation",
-                                 "start_automation_recording", "stop_automation_recording", "draw_automation_curve", "add_automation_points"]:
+                                 "start_automation_recording", "stop_automation_recording", "draw_automation_curve", "add_automation_points",
+                                 "group_tracks", "ungroup_tracks"]:
                 # Use a thread-safe approach with a response queue
                 response_queue = queue.Queue()
                 
@@ -442,6 +443,12 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                             points = params.get("points", [])
                             target = params.get("target", "arrangement")
                             result = self._add_automation_points(track_index, device_name, parameter_name, points, target)
+                        elif command_type == "group_tracks":
+                            track_indices = params.get("track_indices", [])
+                            result = self._group_tracks(track_indices)
+                        elif command_type == "ungroup_tracks":
+                            group_track_index = params.get("group_track_index", 0)
+                            result = self._ungroup_tracks(group_track_index)
                         
                         # Put the result in the queue
                         response_queue.put({"status": "success", "result": result})
@@ -504,6 +511,9 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
             elif command_type == "get_track_routing_info":
                 track_index = params.get("track_index", 0)
                 response["result"] = self._get_track_routing_info(track_index)
+            elif command_type == "get_group_info":
+                track_index = params.get("track_index", 0)
+                response["result"] = self._get_group_info(track_index)
             # Read-only automation commands
             elif command_type == "get_clip_envelope":
                 track_index = params.get("track_index", 0)
