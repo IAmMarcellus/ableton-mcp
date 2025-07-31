@@ -255,12 +255,19 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
             # Route the command to the appropriate handler
             if command_type == "get_session_info":
                 response["result"] = self._get_session_info()
+            elif command_type == "get_group_info":
+                track_index = params.get("track_index", 0)
+                response["result"] = self._get_group_info(track_index)
             elif command_type == "get_track_info":
                 track_index = params.get("track_index", 0)
                 response["result"] = self._get_track_info(track_index)
+            elif command_type == "get_notes":
+                track_index = params.get("track_index", 0)
+                clip_index = params.get("clip_index", 0)
+                response["result"] = self._get_notes_from_clip(track_index, clip_index)
             # Commands that modify Live's state should be scheduled on the main thread
             elif command_type in ["create_midi_track", "create_audio_track", "set_track_name", 
-                                 "create_clip", "add_notes_to_clip", "set_clip_name", 
+                                 "create_clip", "add_notes_to_clip", "set_clip_name", "fire_clip", "stop_clip",
                                  "load_audio_sample", "load_simpler_with_sample", "arm_track", "start_recording", "stop_recording",
                                  "set_tempo", "fire_clip", "stop_clip",
                                  "start_playback", "stop_playback", "load_browser_item", "create_return_track", "set_send_level", "set_track_volume",

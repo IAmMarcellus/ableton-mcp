@@ -282,29 +282,32 @@ def install_remote_script(ableton_path: Optional[str] = None, force: bool = Fals
 
     print(f"\nSuccessfully quit Live | still running: {is_ableton_running()}")
 
-    applescript = '''
-    tell application "Ableton Live 12 Suite"
-        activate
+    if platform.system() == "Darwin":
+        applescript = '''
+        tell application "Ableton Live 12 Suite"
+            activate
         tell application "System Events"
             tell process "Live"
                 keystroke "y"
             end tell
         end tell
-    end tell
-    delay 1
-    tell application "Windsurf"
-        activate
-    end tell
-    '''
-    start_result = subprocess.run(["osascript", "-e", applescript], capture_output=True, text=True)
+        end tell
+        delay 1
+        tell application "Windsurf"
+            activate
+        end tell
+        '''
+        start_result = subprocess.run(["osascript", "-e", applescript], capture_output=True, text=True)
     #start_result = subprocess.run(["open", "-a", "Ableton Live 12 Suite", "--args", "--display=1", "--window=1", "--fullscreen"], capture_output=True, text=True)
-    print(start_result.stdout)
-    if start_result.returncode != 0:
-        print(f"\nFailed to start Live | still running: {is_ableton_running()}")
-        print(start_result.stderr)
-        return
-
-    print("\nRestarted Live")
+        print(start_result.stdout)
+        if start_result.returncode != 0:
+            print(f"\nFailed to start Live | still running: {is_ableton_running()}")
+            print(start_result.stderr)
+            return
+        print("\nRestarted Live")
+    else:
+        print("\nAutomatic restart is only supported on macOS.")
+        print("\nPlease restart Ableton Live manually for the changes to take effect.")
 
 def main() -> None:
     """Main entry point for the CLI."""

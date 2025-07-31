@@ -1,5 +1,6 @@
 # Track and clip-related functionality for AbletonMCP Remote Script
 import traceback
+import Live
 from .utils import get_track_by_index, linear_to_db
 
 
@@ -387,9 +388,12 @@ class TrackMixin:
                 raise Exception("No clip in slot")
             
             clip = clip_slot.clip
-            
-            # Convert note data to Live's format
-            live_notes = []
+
+            # Get existing notes from the clip. 
+            # get_notes(from_time, from_pitch, time_span, pitch_span)
+            existing_notes = list(clip.get_notes(0, 0, clip.end_marker, 128))
+
+            # Convert new note data to Live's tuple format and append
             for note in notes:
                 pitch = note.get("pitch", 60)
                 start_time = note.get("start_time", 0.0)
@@ -397,13 +401,13 @@ class TrackMixin:
                 velocity = note.get("velocity", 100)
                 mute = note.get("mute", False)
                 
-                live_notes.append((pitch, start_time, duration, velocity, mute))
-            
-            # Add the notes
-            clip.set_notes(tuple(live_notes))
-            
+                existing_notes.append((pitch, start_time, duration, velocity, mute))
+        
+            # Set the combined notes
+            clip.set_notes(tuple(existing_notes))
+        
             result = {
-                "note_count": len(notes)
+                "note_count": len(existing_notes)
             }
             return result
         except Exception as e:
@@ -1019,4 +1023,59 @@ class TrackMixin:
         except Exception as e:
             self.log_message("Error getting group info: " + str(e))
             self.log_message(traceback.format_exc())
+            raise
+
+    def _get_notes_from_clip(self, track_index, clip_index):
+        """Get all notes from a MIDI clip"""
+        try:
+            track = get_track_by_index(self._song, track_index)
+            if clip_index < 0 or clip_index >= len(track.clip_slots):
+                raise IndexError("Clip index out of range")
+            
+            clip_slot = track.clip_slots[clip_index]
+            if not clip_slot.has_clip:
+                raise Exception("No clip in slot")
+            
+            clip = clip_slot.clip
+            if not clip.is_midi_clip:
+                raise Exception("Clip is not a MIDI clip")
+
+            notes_tuple = clip.get_notes(0, 0, clip.end_marker, 128)
+            notes_list = []
+            for note_tuple in notes_tuple:
+                notes_list.append({
+                    "pitch": note_tuple[0],
+                    "start_time": note_tuple[1],
+                    "duration": note_tuple[2],
+                    "velocity": note_tuple[3],
+                    "mute": note_tuple[4]
+                })
+            
+            return {"notes": notes_list}
+        except Exception as e:
+            self.log_message("Error getting notes from clip: " + str(e))
+            raise
+
+    def _set_clip_name(self, track_index, clip_index, name):
+        """Set the name of a clip"""
+        try:
+            # Get the track using the helper function that handles return tracks
+            track = get_track_by_index(self._song, track_index)
+            
+            if clip_index < 0 or clip_index >= len(track.clip_slots):
+                raise IndexError("Clip index out of range")
+            
+            clip_slot = track.clip_slots[clip_index]
+            
+            if not clip_slot.has_clip:
+                raise Exception("No clip in slot")
+            
+            clip_slot.clip.name = name
+            
+            result = {
+                "name": clip_slot.clip.name
+            }
+            return result
+        except Exception as e:
+            self.log_message("Error setting clip name: " + str(e))
             raise
