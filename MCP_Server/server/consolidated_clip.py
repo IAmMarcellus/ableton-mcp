@@ -24,7 +24,7 @@ def clip_operations(ctx: Context, action: str, track_index: int, clip_index: Opt
     - fire: Start playing a clip (requires clip_index)
     - stop: Stop playing a clip (requires clip_index)
     - set_name: Set clip name (requires clip_index, params: {"name": str})
-    - add_notes: Add MIDI notes to clip (requires clip_index, params: {"notes": List[Dict]})
+    - add_notes: Add MIDI notes to clip (requires clip_index, params: {"notes": List[(pitch, start_time, duration, velocity)]})
     - get_notes: Get MIDI notes from clip (requires clip_index)
     - load_audio_sample: Load audio sample into clip (requires clip_index, params: {"sample_path": str})
     - load_simpler_with_sample: Load Simpler/Sampler with sample (params: {"sample_path": str, "device_type": str})
