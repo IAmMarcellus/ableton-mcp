@@ -396,7 +396,7 @@ class TrackMixin:
             # Convert new note data to Live's tuple format and append
             for note in notes:
                 pitch = note.get("pitch", 60)
-                start_time = note.get("start_time", 0.0)
+                start_time = note.get("time", 0.0)
                 duration = note.get("duration", 0.25)
                 velocity = note.get("velocity", 100)
                 mute = note.get("mute", False)
@@ -1045,7 +1045,7 @@ class TrackMixin:
             for note_tuple in notes_tuple:
                 notes_list.append({
                     "pitch": note_tuple[0],
-                    "start_time": note_tuple[1],
+                    "time": note_tuple[1],
                     "duration": note_tuple[2],
                     "velocity": note_tuple[3],
                     "mute": note_tuple[4]
