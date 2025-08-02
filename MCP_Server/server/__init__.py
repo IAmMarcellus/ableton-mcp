@@ -109,6 +109,7 @@ mcp = FastMCP(
 from . import consolidated_session
 from . import consolidated_track
 from . import consolidated_clip
+from . import consolidated_notes
 from . import consolidated_routing
 from . import consolidated_recording
 from . import consolidated_device

@@ -39,17 +39,16 @@ If you don't have Python installed:
 2. During installation, make sure to check "Add Python to PATH"
 
 #### Step 2: Install AbletonMCP (One-time setup)
-
 Open Terminal (Mac) or Command Prompt (Windows) and run these commands:
 
 ```bash
 # Create a folder for AbletonMCP
 uv venv ableton-mcp-env
 
-# On Mac/Linux:
+# Activate the environment
+## On Mac/Linux:
 source ableton-mcp-env/bin/activate
-
-# On Windows:
+## On Windows:
 ableton-mcp-env\Scripts\activate
 
 # Install AbletonMCP
@@ -61,6 +60,8 @@ uv pip install -e .
 With the same Terminal/Command Prompt window open:
 
 ```bash
+# Add 
+
 # Install the Remote Script to Ableton
 ableton-mcp install
 ```
