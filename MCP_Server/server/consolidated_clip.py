@@ -1,7 +1,7 @@
 # Consolidated clip operations functionality for AbletonMCP
 
 import logging
-from typing import Dict, Any, Optional, Union
+from typing import Dict, Any, Optional
 from mcp.server.fastmcp import Context
 
 from . import mcp, get_ableton_connection
@@ -9,7 +9,7 @@ from . import mcp, get_ableton_connection
 logger = logging.getLogger("AbletonMCPServer")
 
 @mcp.tool()
-def clip_operations(ctx: Context, action: str, track_index: int, clip_index: Optional[int] = None, params: Optional[Dict[str, Any]] = None) -> Union[str, Dict[str, Any]]:
+def clip_operations(ctx: Context, action: str, track_index: int, clip_index: Optional[int] = None, params: Optional[Dict[str, Any]] = None) -> str:
     """
     Handle all clip-related operations.
     
@@ -53,10 +53,9 @@ def clip_operations(ctx: Context, action: str, track_index: int, clip_index: Opt
             
         elif action == "stop":
             if clip_index is None:
-                return {"error": "Clip index is required for stop action"}
+                return "Error: clip_index is required for stop action"
             result = ableton.send_command("stop_clip", {"track_index": track_index, "clip_index": clip_index})
-            return result
-
+            return f"Stopped clip at track {track_index}, slot {clip_index}"
 
             
         elif action == "set_name":
@@ -64,7 +63,7 @@ def clip_operations(ctx: Context, action: str, track_index: int, clip_index: Opt
                 return "Error: clip_index is required for set_name action"
             name = params.get("name")
             if name is None:
-                return {"error": "Name is required for set_name action"}
+                return "Error: name is required for set_name action"
             result = ableton.send_command("set_clip_name", {
                 "track_index": track_index,
                 "clip_index": clip_index,
@@ -76,7 +75,7 @@ def clip_operations(ctx: Context, action: str, track_index: int, clip_index: Opt
             
         elif action == "load_audio_sample":
             if clip_index is None:
-                return {"error": "Clip index is required for load_audio_sample action"}
+                return "Error: clip_index is required for load_audio_sample action"
             sample_path = params.get("sample_path")
             if sample_path is None:
                 return "Error: sample_path parameter is required for load_audio_sample action"
@@ -100,7 +99,7 @@ def clip_operations(ctx: Context, action: str, track_index: int, clip_index: Opt
             return f"Loaded {device_type} with sample '{sample_path}' on track {result.get('track_name', 'unknown')}: {result.get('device_name', 'unknown')}"
             
         else:
-            return {"error": f"Unknown action '{action}'. Available actions: create, fire, stop, set_name, load_audio_sample, load_simpler_with_sample"}
+            return f"Error: Unknown action '{action}'. Available actions: create, fire, stop, set_name, load_audio_sample, load_simpler_with_sample"
             
     except Exception as e:
         logger.error(f"Error in clip_operations: {str(e)}")
