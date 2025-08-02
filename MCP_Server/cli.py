@@ -271,16 +271,40 @@ def install_remote_script(ableton_path: Optional[str] = None, force: bool = Fals
         '''
     """
 
-    quit_result = subprocess.run(["pkill", "-x", "Live"], capture_output=True, text=True)
-    print(quit_result.stdout)
+    # Detect if we're running in WSL
+    is_wsl = 'wsl' in platform.uname().release.lower()
     
-    if quit_result.returncode != 0 and should_quit:
-        print("\nFailed to quit Live")
-        print("\nIMPORTANT: You need to restart Ableton Live for the changes to take effect.")
-        print("\nAfter restarting, enable the 'AbletonMCP_Remote_Script' in Ableton's MIDI preferences.")
-        return
+    if is_wsl:
+        # For WSL, use Windows commands to quit Ableton Live
+        print("\nDetected WSL environment, using Windows commands...")
+        quit_result = subprocess.run(["powershell.exe", "-Command", "Get-Process | Where-Object {$_.ProcessName -like '*Live*' -or $_.ProcessName -like '*Ableton*'} | Stop-Process -Force"], capture_output=True, text=True)
+        print(quit_result.stdout)
+        
+        if quit_result.returncode != 0 and should_quit:
+            print("\nFailed to quit Live using PowerShell")
+            # Try alternative method with taskkill
+            alt_quit_result = subprocess.run(["cmd.exe", "/c", "taskkill /F /IM Live.exe /T 2>nul || taskkill /F /IM 'Ableton Live*.exe' /T 2>nul"], capture_output=True, text=True)
+            if alt_quit_result.returncode != 0:
+                print("\nFailed to quit Live with taskkill as well")
+                print("\nIMPORTANT: You need to restart Ableton Live for the changes to take effect.")
+                print("\nAfter restarting, enable the 'AbletonMCP_Remote_Script' in Ableton's MIDI preferences.")
+                return
+    else:
+        # For non-WSL systems (macOS/Linux), use pkill
+        quit_result = subprocess.run(["pkill", "-x", "Live"], capture_output=True, text=True)
+        print(quit_result.stdout)
+        
+        if quit_result.returncode != 0 and should_quit:
+            print("\nFailed to quit Live")
+            print("\nIMPORTANT: You need to restart Ableton Live for the changes to take effect.")
+            print("\nAfter restarting, enable the 'AbletonMCP_Remote_Script' in Ableton's MIDI preferences.")
+            return
 
     print(f"\nSuccessfully quit Live | still running: {is_ableton_running()}")
+
+    # Wait a moment for the process to fully terminate
+    import time
+    time.sleep(2)
 
     if platform.system() == "Darwin":
         applescript = '''
@@ -298,15 +322,69 @@ def install_remote_script(ableton_path: Optional[str] = None, force: bool = Fals
         end tell
         '''
         start_result = subprocess.run(["osascript", "-e", applescript], capture_output=True, text=True)
-    #start_result = subprocess.run(["open", "-a", "Ableton Live 12 Suite", "--args", "--display=1", "--window=1", "--fullscreen"], capture_output=True, text=True)
+        #start_result = subprocess.run(["open", "-a", "Ableton Live 12 Suite", "--args", "--display=1", "--window=1", "--fullscreen"], capture_output=True, text=True)
         print(start_result.stdout)
         if start_result.returncode != 0:
             print(f"\nFailed to start Live | still running: {is_ableton_running()}")
             print(start_result.stderr)
             return
         print("\nRestarted Live")
+    elif is_wsl:
+        # For WSL, try to start Ableton Live using Windows commands
+        print("\nAttempting to start Ableton Live...")
+        
+        # Common Ableton Live installation paths on Windows
+        ableton_paths = [
+            "'C:\\ProgramData\\Ableton\\Live 12 Suite\\Program\\Ableton Live 12 Suite.exe'",
+            "'C:\\ProgramData\\Ableton\\Live 11 Suite\\Program\\Ableton Live 11 Suite.exe'",
+            "'C:\\Program Files\\Ableton\\Live 12 Suite\\Program\\Ableton Live 12 Suite.exe'",
+            "'C:\\Program Files\\Ableton\\Live 11 Suite\\Program\\Ableton Live 11 Suite.exe'"
+        ]
+        
+        started = False
+        for path in ableton_paths:
+            start_result = subprocess.run(["powershell.exe", "-Command", f"if (Test-Path {path}) {{ Start-Process {path}; exit 0 }} else {{ exit 1 }}"], capture_output=True, text=True)
+            if start_result.returncode == 0:
+                print(f"\nStarted Ableton Live from {path}")
+                started = True
+                break
+        
+        if not started:
+            print("\nCould not find Ableton Live installation.")
+            print("\nPlease start Ableton Live manually.")
+            print("\nAfter starting, enable the 'AbletonMCP_Remote_Script' in Ableton's MIDI preferences.")
+            return
+        
+        # Wait for Ableton to start
+        print("\nWaiting for Ableton Live to start...")
+        time.sleep(4)
+        
+
+        print("\nRestarted Live successfully")
+            
+        # Handle recovery dialog by sending 'y' keystroke (similar to macOS)
+        print("\nHandling potential recovery dialog...")
+        time.sleep(2)  # Wait a bit more for the dialog to appear
+            
+        # Use PowerShell to send 'y' keystroke to Ableton Live window
+        recovery_result = subprocess.run([
+            "powershell.exe", "-Command", 
+            "Add-Type -AssemblyName System.Windows.Forms; "
+            "$processes = Get-Process | Where-Object {$_.ProcessName -like '*Live*' -or $_.MainWindowTitle -like '*Ableton Live*'}; "
+            "if ($processes) { "
+            "    $process = $processes[0]; "
+            "    [System.Windows.Forms.SendKeys]::SendWait('y'); "
+            "    Start-Sleep -Milliseconds 500; "
+            "}"
+        ], capture_output=True, text=True)
+            
+        if recovery_result.returncode == 0:
+            print("\nSent recovery dialog response")
+        else:
+            print("\nNote: Could not send recovery dialog response (this is normal if no dialog appeared)")
+        print("\nAbleton Live may still be starting up...")
     else:
-        print("\nAutomatic restart is only supported on macOS.")
+        print("\nAutomatic restart is only supported on macOS and Windows WSL.")
         print("\nPlease restart Ableton Live manually for the changes to take effect.")
 
 def main() -> None:
