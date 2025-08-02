@@ -26,8 +26,8 @@ def device_effects(ctx: Context, action: str, track_index: int, device_index: in
     - set_filter_cutoff: Set filter cutoff frequency (params: {"frequency": float})
     """
     try:
-        ableton = get_ableton_connection()
-        params = params or {}
+        with get_ableton_connection() as ableton:
+            params = params or {}
         
         if action == "set_reverb_amount":
             amount = params.get("amount")

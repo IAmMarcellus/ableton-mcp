@@ -46,10 +46,10 @@ def device_parameters(ctx: Context, action: str, track_index: int, device_index:
     - validate_musical_value: Check if a musical value is valid for a parameter (params: {"parameter_name": str, "value": float/str})
     """
     try:
-        ableton = get_ableton_connection()
-        params = params or {}
-        
-        if action == "get":
+        with get_ableton_connection() as ableton:
+            params = params or {}
+            
+            if action == "get":
             result = ableton.send_command("get_device_parameters", {
                 "track_index": track_index,
                 "device_index": device_index

@@ -3,79 +3,130 @@ import json
 import logging
 import platform
 import time
+import queue
+import threading
+from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 from .utils import get_ableton_connection_details
 
 logger = logging.getLogger(__name__)
 
-# Global connection instance for persistence
-_ableton_connection = None
-
 is_wsl = 'standard-wsl' in platform.uname().release.lower()
 
-def get_ableton_connection():
-    """Get or create a persistent Ableton connection"""
-    global _ableton_connection
+class AbletonConnectionPool:
+    """Manages a pool of connections to Ableton Live for concurrent access"""
     
-    if _ableton_connection is not None:
-        try:
-            # Test the connection with a simple ping
-            # We'll try to send an empty message, which should fail if the connection is dead
-            # but won't affect Ableton if it's alive
-            _ableton_connection.sock.settimeout(1.0)
-            _ableton_connection.sock.sendall(b'')
-            return _ableton_connection
-        except Exception as e:
-            logger.warning(f"Existing connection is no longer valid: {str(e)}")
-            try:
-                _ableton_connection.disconnect()
-            except:
-                pass
-            _ableton_connection = None
+    def __init__(self, pool_size: int = 4):
+        self.pool_size = pool_size
+        self.available_connections = queue.Queue()
+        self.all_connections = []
+        self.lock = threading.Lock()
+        self._initialize_pool()
     
-    # Connection doesn't exist or is invalid, create a new one
-    if _ableton_connection is None:
-        # Try to connect up to 3 times with a short delay between attempts
-        max_attempts = 3
-        for attempt in range(1, max_attempts + 1):
-            try:
-                logger.info(f"Connecting to Ableton (attempt {attempt}/{max_attempts})...")
-                # Auto-detect WSL environment and use appropriate connection method
-                logger.info(f"WSL environment detected: {is_wsl}")
-                _ableton_connection = AbletonConnection()
-                if _ableton_connection.connect():
-                    logger.info("Created new persistent connection to Ableton")
-                    
-                    # Validate connection with a simple command
-                    try:
-                        # Get session info as a test
-                        _ableton_connection.send_command("get_session_info")
-                        logger.info("Connection validated successfully")
-                        return _ableton_connection
-                    except Exception as e:
-                        logger.error(f"Connection validation failed: {str(e)}")
-                        _ableton_connection.disconnect()
-                        _ableton_connection = None
-                        # Continue to next attempt
-                else:
-                    _ableton_connection = None
-            except Exception as e:
-                logger.error(f"Connection attempt {attempt} failed: {str(e)}")
-                if _ableton_connection:
-                    _ableton_connection.disconnect()
-                    _ableton_connection = None
-            
-            # Wait before trying again, but only if we have more attempts left
-            if attempt < max_attempts:
-                time.sleep(1.0)
+    def _initialize_pool(self):
+        """Create initial pool of connections"""
+        logger.info(f"Initializing connection pool with {self.pool_size} connections")
         
-        # If we get here, all connection attempts failed
-        if _ableton_connection is None:
-            logger.error("Failed to connect to Ableton after multiple attempts")
-            raise Exception("Could not connect to Ableton. Make sure the Remote Script is running.")
+        for i in range(self.pool_size):
+            try:
+                conn = AbletonConnection()
+                if conn.connect():
+                    self.all_connections.append(conn)
+                    self.available_connections.put(conn)
+                    logger.info(f"Connection {i+1}/{self.pool_size} established")
+                else:
+                    logger.warning(f"Failed to establish connection {i+1}/{self.pool_size}")
+            except Exception as e:
+                logger.error(f"Error creating connection {i+1}: {str(e)}")
+        
+        if len(self.all_connections) == 0:
+            raise Exception("Failed to establish any connections to Ableton Live")
+        
+        logger.info(f"Connection pool initialized with {len(self.all_connections)} connections")
     
-    return _ableton_connection
+    @contextmanager
+    def get_connection(self, timeout: float = 5.0):
+        """Get a connection from the pool with automatic return"""
+        conn = None
+        try:
+            conn = self.available_connections.get(timeout=timeout)
+            logger.debug("Acquired connection from pool")
+            
+            # Test connection is still valid
+            if not self._test_connection(conn):
+                logger.warning("Connection failed validation, attempting to reconnect")
+                if not conn.connect():
+                    raise Exception("Failed to reconnect invalid connection")
+            
+            yield conn
+            
+        except queue.Empty:
+            raise Exception(f"No available connections in pool (timeout after {timeout}s)")
+        except Exception as e:
+            logger.error(f"Error using pooled connection: {str(e)}")
+            # Try to reconnect the connection before returning it
+            if conn:
+                try:
+                    conn.disconnect()
+                    conn.connect()
+                except:
+                    pass
+            raise
+        finally:
+            if conn:
+                self.available_connections.put(conn)
+                logger.debug("Returned connection to pool")
+    
+    def _test_connection(self, conn: "AbletonConnection") -> bool:
+        """Test if a connection is still valid"""
+        try:
+            if conn.sock is None:
+                return False
+            # Quick test - try to send empty data to check if socket is alive
+            conn.sock.settimeout(0.1)
+            conn.sock.send(b'')
+            return True
+        except:
+            return False
+    
+    def close_all(self):
+        """Close all connections in the pool"""
+        logger.info("Closing all connections in pool")
+        for conn in self.all_connections:
+            try:
+                conn.disconnect()
+            except Exception as e:
+                logger.error(f"Error closing connection: {str(e)}")
+
+# Global connection pool instance
+_connection_pool: Optional[AbletonConnectionPool] = None
+
+def get_ableton_connection_pool():
+    """Get or create the global connection pool"""
+    global _connection_pool
+    
+    if _connection_pool is None:
+        _connection_pool = AbletonConnectionPool(pool_size=4)
+    
+    return _connection_pool
+
+def get_ableton_connection():
+    """Get a connection context manager from the pool"""
+    return get_ableton_connection_pool().get_connection()
+
+def get_ableton_connection_legacy():
+    """Legacy function - now uses connection pooling internally"""
+    pool = get_ableton_connection_pool()
+    # For legacy compatibility, get a connection and return it directly
+    # Note: This breaks the automatic return-to-pool, so prefer the context manager version
+    try:
+        return pool.available_connections.get(timeout=2.0)
+    except queue.Empty:
+        raise Exception("No available connections in pool")
+
+# Global connection instance for persistence - DEPRECATED but kept for compatibility
+_ableton_connection = None
 
 @dataclass
 class AbletonConnection:

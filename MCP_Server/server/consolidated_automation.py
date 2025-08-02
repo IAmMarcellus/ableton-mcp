@@ -24,10 +24,10 @@ def clip_automation(ctx: Context, action: str, track_index: int, clip_index: int
     - clear_envelope: Clear automation envelope (params: {"device_name": str, "parameter_name": str})
     """
     try:
-        ableton = get_ableton_connection()
-        params = params or {}
-        
-        if action == "get_envelope":
+        with get_ableton_connection() as ableton:
+            params = params or {}
+            
+            if action == "get_envelope":
             device_name = params.get("device_name")
             parameter_name = params.get("parameter_name")
             
@@ -100,10 +100,10 @@ def arrangement_automation(ctx: Context, action: str, track_index: int, params: 
     - add_points: Add individual automation points (params: {"device_name": str, "parameter_name": str, "points": str})
     """
     try:
-        ableton = get_ableton_connection()
-        params = params or {}
-        
-        if action == "get":
+        with get_ableton_connection() as ableton:
+            params = params or {}
+            
+            if action == "get":
             device_name = params.get("device_name")
             parameter_name = params.get("parameter_name")
             
@@ -216,10 +216,10 @@ def automation_recording(ctx: Context, action: str, params: Optional[Dict[str, A
     - get_status: Get current automation recording status
     """
     try:
-        ableton = get_ableton_connection()
-        params = params or {}
-        
-        if action == "start":
+        with get_ableton_connection() as ableton:
+            params = params or {}
+            
+            if action == "start":
             track_index = params.get("track_index")
             result = ableton.send_command("start_automation_recording", {
                 "track_index": track_index

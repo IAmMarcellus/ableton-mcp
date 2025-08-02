@@ -22,10 +22,10 @@ def browser_navigation(ctx: Context, action: str, params: Optional[Dict[str, Any
     - get_items_at_path: Get browser items at a specific path (params: {"path": str})
     """
     try:
-        ableton = get_ableton_connection()
-        params = params or {}
-        
-        if action == "get_tree":
+        with get_ableton_connection() as ableton:
+            params = params or {}
+            
+            if action == "get_tree":
             category_type = params.get("category_type", "all")
             result = ableton.send_command("get_browser_tree", {
                 "category_type": category_type
@@ -95,10 +95,10 @@ def browser_loading(ctx: Context, action: str, params: Optional[Dict[str, Any]] 
     - load_drum_kit: Load a drum kit (params: {"track_index": int, "rack_uri": str, "kit_path": str})
     """
     try:
-        ableton = get_ableton_connection()
-        params = params or {}
-        
-        if action == "load_instrument_or_effect":
+        with get_ableton_connection() as ableton:
+            params = params or {}
+            
+            if action == "load_instrument_or_effect":
             track_index = params.get("track_index")
             uri = params.get("uri")
             

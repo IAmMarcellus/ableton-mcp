@@ -33,8 +33,8 @@ def eq_control(ctx: Context, action: str, track_index: int, device_index: int, p
     - set_band_musical: Set band parameters using musical units (params: {"band_index": int, "frequency": float (Hz), "gain": float (dB), "q"|"resonance": float, "filter_type"|"type": str})
     """
     try:
-        ableton = get_ableton_connection()
-        params = params or {}
+        with get_ableton_connection() as ableton:
+            params = params or {}
         
         # First, verify that this is an EQ Eight device for most actions
         if action != "get_available_presets":
