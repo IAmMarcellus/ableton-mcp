@@ -394,6 +394,7 @@ class TrackMixin:
             existing_notes = list(clip.get_notes(0, 0, clip.end_marker, 128))
 
             # Convert new note data to Live's tuple format and append
+            new_notes_added = 0
             for note in notes:
                 pitch = note.get("pitch", 60)
                 start_time = note.get("time", 0.0)
@@ -402,12 +403,13 @@ class TrackMixin:
                 mute = note.get("mute", False)
                 
                 existing_notes.append((pitch, start_time, duration, velocity, mute))
+                new_notes_added += 1
         
             # Set the combined notes
             clip.set_notes(tuple(existing_notes))
         
             result = {
-                "note_count": len(existing_notes)
+                "note_count": new_notes_added
             }
             return result
         except Exception as e:
