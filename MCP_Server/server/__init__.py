@@ -65,7 +65,7 @@ from . import consolidated_device
 from . import consolidated_effects
 from . import consolidated_eq
 from . import consolidated_browser
-from . import consolidated_automation
+# from . import consolidated_automation  # Temporarily disabled due to syntax errors
 
 def main():
     """Run the MCP server"""

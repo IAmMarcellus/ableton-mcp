@@ -28,52 +28,52 @@ def clip_automation(ctx: Context, action: str, track_index: int, clip_index: int
             params = params or {}
             
             if action == "get_envelope":
-            device_name = params.get("device_name")
-            parameter_name = params.get("parameter_name")
-            
-            if device_name is None or parameter_name is None:
-                return "Error: device_name and parameter_name are required for get_envelope action"
+                device_name = params.get("device_name")
+                parameter_name = params.get("parameter_name")
                 
-            result = ableton.send_command("get_clip_envelope", {
-                "track_index": track_index,
-                "clip_index": clip_index,
-                "device_name": device_name,
-                "parameter_name": parameter_name
-            })
-            return json.dumps(result, indent=2)
-            
-        elif action == "set_envelope":
-            device_name = params.get("device_name")
-            parameter_name = params.get("parameter_name")
-            envelope_points = params.get("envelope_points")
-            
-            if device_name is None or parameter_name is None or envelope_points is None:
-                return "Error: device_name, parameter_name, and envelope_points are required for set_envelope action"
+                if device_name is None or parameter_name is None:
+                    return "Error: device_name and parameter_name are required for get_envelope action"
                 
-            points = json.loads(envelope_points) if isinstance(envelope_points, str) else envelope_points
-            result = ableton.send_command("set_clip_envelope", {
-                "track_index": track_index,
-                "clip_index": clip_index,
-                "device_name": device_name,
-                "parameter_name": parameter_name,
-                "envelope_points": points
-            })
-            return json.dumps(result, indent=2)
-            
-        elif action == "clear_envelope":
-            device_name = params.get("device_name")
-            parameter_name = params.get("parameter_name")
-            
-            if device_name is None or parameter_name is None:
-                return "Error: device_name and parameter_name are required for clear_envelope action"
+                result = ableton.send_command("get_clip_envelope", {
+                    "track_index": track_index,
+                    "clip_index": clip_index,
+                    "device_name": device_name,
+                    "parameter_name": parameter_name
+                })
+                return json.dumps(result, indent=2)
                 
-            result = ableton.send_command("clear_clip_envelope", {
-                "track_index": track_index,
-                "clip_index": clip_index,
-                "device_name": device_name,
-                "parameter_name": parameter_name
-            })
-            return json.dumps(result, indent=2)
+            elif action == "set_envelope":
+                device_name = params.get("device_name")
+                parameter_name = params.get("parameter_name")
+                envelope_points = params.get("envelope_points")
+                
+                if device_name is None or parameter_name is None or envelope_points is None:
+                    return "Error: device_name, parameter_name, and envelope_points are required for set_envelope action"
+                    
+                points = json.loads(envelope_points) if isinstance(envelope_points, str) else envelope_points
+                result = ableton.send_command("set_clip_envelope", {
+                    "track_index": track_index,
+                    "clip_index": clip_index,
+                    "device_name": device_name,
+                    "parameter_name": parameter_name,
+                    "envelope_points": points
+                })
+                return json.dumps(result, indent=2)
+                
+            elif action == "clear_envelope":
+                device_name = params.get("device_name")
+                parameter_name = params.get("parameter_name")
+                
+                if device_name is None or parameter_name is None:
+                    return "Error: device_name and parameter_name are required for clear_envelope action"
+                    
+                result = ableton.send_command("clear_clip_envelope", {
+                    "track_index": track_index,
+                    "clip_index": clip_index,
+                    "device_name": device_name,
+                    "parameter_name": parameter_name
+                })
+                return json.dumps(result, indent=2)
             
         else:
             return f"Error: Unknown action '{action}'. Available actions: get_envelope, set_envelope, clear_envelope"
