@@ -1056,6 +1056,30 @@ class TrackMixin:
             self.log_message("Error getting notes from clip: " + str(e))
             raise
 
+    def _remove_notes_extended(self, track_index, clip_index, from_time, time_span, from_pitch, pitch_span):
+        """Remove notes from a MIDI clip within specified time and pitch ranges"""
+        try:
+            track = get_track_by_index(self._song, track_index)
+            if clip_index < 0 or clip_index >= len(track.clip_slots):
+                raise IndexError("Clip index out of range")
+            
+            clip_slot = track.clip_slots[clip_index]
+            if not clip_slot.has_clip:
+                raise Exception("No clip in slot")
+            
+            clip = clip_slot.clip
+            if not clip.is_midi_clip:
+                raise Exception("Clip is not a MIDI clip")
+
+            # Use the remove_notes_extended method from the Ableton Live API
+            # Parameters: from_pitch, pitch_span, from_time, time_span
+            clip.remove_notes_extended(from_pitch, pitch_span, from_time, time_span)
+            
+            return {"success": True, "message": f"Removed notes from clip at track {track_index}, slot {clip_index}"}
+        except Exception as e:
+            self.log_message("Error removing notes from clip: " + str(e))
+            raise
+
     def _set_clip_name(self, track_index, clip_index, name):
         """Set the name of a clip"""
         try:
