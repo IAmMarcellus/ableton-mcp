@@ -1079,27 +1079,3 @@ class TrackMixin:
         except Exception as e:
             self.log_message("Error removing notes from clip: " + str(e))
             raise
-
-    def _set_clip_name(self, track_index, clip_index, name):
-        """Set the name of a clip"""
-        try:
-            # Get the track using the helper function that handles return tracks
-            track = get_track_by_index(self._song, track_index)
-            
-            if clip_index < 0 or clip_index >= len(track.clip_slots):
-                raise IndexError("Clip index out of range")
-            
-            clip_slot = track.clip_slots[clip_index]
-            
-            if not clip_slot.has_clip:
-                raise Exception("No clip in slot")
-            
-            clip_slot.clip.name = name
-            
-            result = {
-                "name": clip_slot.clip.name
-            }
-            return result
-        except Exception as e:
-            self.log_message("Error setting clip name: " + str(e))
-            raise
