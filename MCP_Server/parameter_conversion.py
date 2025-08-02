@@ -298,7 +298,7 @@ def validate_musical_value(schema: ParameterSchema, value: Union[float, int, str
                 try:
                     if 'ms' in value.lower():
                         value = float(value.lower().replace('ms', '').strip())
-                    elif 's' == value[-1].lower() and not value[-2].isalpha():  # Ensure it's not part of another word
+                    elif 's' == value[-1].lower() and (len(value) == 1 or not value[-2].isalpha()):  # Ensure it's not part of another word
                         value = float(value[:-1].strip())
                         if schema.unit == ParameterUnit.MS:
                             value *= 1000  # Convert seconds to milliseconds
