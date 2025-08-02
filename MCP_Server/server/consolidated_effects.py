@@ -1,15 +1,11 @@
 # Consolidated device effects functionality for AbletonMCP
-import json
 import logging
-import sys
-import os
 from typing import Dict, Any, Optional
 from mcp.server.fastmcp import Context
 from . import mcp, get_ableton_connection
+from ..parameter_schemas import REVERB_PARAM_NAMES
 
-# Add the project root to sys.path to import constants
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
-from constants import REVERB_PARAM_NAMES
+# Constants are now imported from parameter_schemas
 
 logger = logging.getLogger("AbletonMCPServer")
 
