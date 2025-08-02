@@ -69,23 +69,47 @@ class AbletonConnectionPool:
             if conn:
                 try:
                     conn.disconnect()
-                    conn.connect()
-                except:
-                    pass
+                    if not conn.connect():
+                        logger.warning("Failed to reconnect invalid connection, marking as unusable")
+                        conn = None  # Don't return broken connection to pool
+                except Exception as reconnect_error:
+                    logger.error(f"Failed to reconnect connection: {str(reconnect_error)}")
+                    conn = None  # Don't return broken connection to pool
             raise
         finally:
             if conn:
-                self.available_connections.put(conn)
-                logger.debug("Returned connection to pool")
+                # Only return connection to pool if it's still valid
+                if self._test_connection(conn):
+                    self.available_connections.put(conn)
+                    logger.debug("Returned valid connection to pool")
+                else:
+                    logger.warning("Connection failed final validation, not returning to pool")
+                    # Try to create a replacement connection for the pool
+                    try:
+                        replacement_conn = AbletonConnection()
+                        if replacement_conn.connect():
+                            self.available_connections.put(replacement_conn)
+                            self.all_connections.append(replacement_conn)
+                            logger.info("Created replacement connection for pool")
+                        else:
+                            logger.warning("Failed to create replacement connection")
+                    except Exception as e:
+                        logger.error(f"Error creating replacement connection: {str(e)}")
     
     def _test_connection(self, conn: "AbletonConnection") -> bool:
         """Test if a connection is still valid"""
         try:
             if conn.sock is None:
                 return False
-            # Quick test - try to send empty data to check if socket is alive
+            
+            # Use SO_ERROR to check for socket errors - more reliable than sending empty data
             conn.sock.settimeout(0.1)
-            conn.sock.send(b'')
+            error = conn.sock.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR)
+            if error != 0:
+                return False
+            
+            # Additional check: try to get peer name to ensure connection is established
+            conn.sock.getpeername()
             return True
         except:
             return False
