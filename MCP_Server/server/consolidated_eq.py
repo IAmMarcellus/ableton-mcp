@@ -370,7 +370,7 @@ def eq_control(ctx: Context, action: str, track_index: int, device_index: int, p
                     })
                     results.append(f"frequency: {format_musical_value(frequency, ParameterUnit.HZ)}")
                 except (ParameterConversionError, ParameterValidationError) as e:
-                    return f"Error setting frequency: {str(e)}"
+                    results.append(f"frequency error: {str(e)}")
             
             # Set gain if provided (expects dB)
             if gain is not None:
@@ -385,7 +385,7 @@ def eq_control(ctx: Context, action: str, track_index: int, device_index: int, p
                     })
                     results.append(f"gain: {format_musical_value(gain, ParameterUnit.DB)}")
                 except (ParameterConversionError, ParameterValidationError) as e:
-                    return f"Error setting gain: {str(e)}"
+                    results.append(f"gain error: {str(e)}")
             
             # Set Q if provided (expects Q factor)
             if q is not None:
@@ -400,7 +400,7 @@ def eq_control(ctx: Context, action: str, track_index: int, device_index: int, p
                     })
                     results.append(f"Q: {q:.2f}")
                 except (ParameterConversionError, ParameterValidationError) as e:
-                    return f"Error setting Q: {str(e)}"
+                    results.append(f"Q error: {str(e)}")
             
             # Set filter type if provided (expects type name)
             if filter_type is not None:
@@ -415,12 +415,12 @@ def eq_control(ctx: Context, action: str, track_index: int, device_index: int, p
                     })
                     results.append(f"type: {filter_type}")
                 except (ParameterConversionError, ParameterValidationError) as e:
-                    return f"Error setting filter type: {str(e)}"
+                    results.append(f"filter type error: {str(e)}")
             
-            if not results:
+            if results:
+                return f"Set EQ band {band_index + 1} parameters: {', '.join(results)}"
+            else:
                 return "Error: At least one parameter (frequency, gain, q, filter_type) must be provided"
-            
-            return f"Set EQ band {band_index + 1} parameters: {', '.join(results)}"
         
         else:
             return f"Error: Unknown action '{action}'. Available actions: set_band, set_global, apply_preset, apply_device_preset, get_available_presets, set_band_musical"
