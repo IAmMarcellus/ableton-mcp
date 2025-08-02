@@ -32,7 +32,8 @@ class AbletonConnectionPool:
             try:
                 conn = AbletonConnection()
                 if conn.connect():
-                    self.all_connections.append(conn)
+                    with self.lock:
+                        self.all_connections.append(conn)
                     self.available_connections.put(conn)
                     logger.info(f"Connection {i+1}/{self.pool_size} established")
                 else:
@@ -40,10 +41,13 @@ class AbletonConnectionPool:
             except Exception as e:
                 logger.error(f"Error creating connection {i+1}: {str(e)}")
         
-        if len(self.all_connections) == 0:
+        with self.lock:
+            all_connections_count = len(self.all_connections)
+        
+        if all_connections_count == 0:
             raise Exception("Failed to establish any connections to Ableton Live")
         
-        logger.info(f"Connection pool initialized with {len(self.all_connections)} connections")
+        logger.info(f"Connection pool initialized with {all_connections_count} connections")
     
     @contextmanager
     def get_connection(self, timeout: float = 5.0):
@@ -84,12 +88,21 @@ class AbletonConnectionPool:
                     logger.debug("Returned valid connection to pool")
                 else:
                     logger.warning("Connection failed final validation, not returning to pool")
+                    # Remove the broken connection from all_connections and try to create a replacement
+                    with self.lock:
+                        try:
+                            self.all_connections.remove(conn)
+                            logger.debug("Removed broken connection from pool")
+                        except ValueError:
+                            logger.debug("Broken connection not found in all_connections list")
+                    
                     # Try to create a replacement connection for the pool
                     try:
                         replacement_conn = AbletonConnection()
                         if replacement_conn.connect():
                             self.available_connections.put(replacement_conn)
-                            self.all_connections.append(replacement_conn)
+                            with self.lock:
+                                self.all_connections.append(replacement_conn)
                             logger.info("Created replacement connection for pool")
                         else:
                             logger.warning("Failed to create replacement connection")
@@ -117,7 +130,10 @@ class AbletonConnectionPool:
     def close_all(self):
         """Close all connections in the pool"""
         logger.info("Closing all connections in pool")
-        for conn in self.all_connections:
+        with self.lock:
+            connections_to_close = self.all_connections.copy()
+        
+        for conn in connections_to_close:
             try:
                 conn.disconnect()
             except Exception as e:
