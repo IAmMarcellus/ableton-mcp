@@ -221,7 +221,7 @@ EQ_EIGHT_SCHEMAS = {
     "1 Filter Type A": ParameterSchema(
         scaling=ScalingType.CUSTOM,
         range_min=0,
-        range_max=6,
+        range_max=7,
         unit=ParameterUnit.NONE,
         musical_meaning="Low band filter type",
         allowed_values=["Low Cut 48", "Low Cut 12", "Low Shelf", "Bell", "Notch", "High Shelf", "High Cut 12", "High Cut 48"]
@@ -229,7 +229,7 @@ EQ_EIGHT_SCHEMAS = {
     "2 Filter Type A": ParameterSchema(
         scaling=ScalingType.CUSTOM,
         range_min=0,
-        range_max=6,
+        range_max=7,
         unit=ParameterUnit.NONE,
         musical_meaning="Low-mid band filter type",
         allowed_values=["Low Cut 48", "Low Cut 12", "Low Shelf", "Bell", "Notch", "High Shelf", "High Cut 12", "High Cut 48"]
@@ -237,7 +237,7 @@ EQ_EIGHT_SCHEMAS = {
     "3 Filter Type A": ParameterSchema(
         scaling=ScalingType.CUSTOM,
         range_min=0,
-        range_max=6,
+        range_max=7,
         unit=ParameterUnit.NONE,
         musical_meaning="Mid band filter type",
         allowed_values=["Low Cut 48", "Low Cut 12", "Low Shelf", "Bell", "Notch", "High Shelf", "High Cut 12", "High Cut 48"]
@@ -245,7 +245,7 @@ EQ_EIGHT_SCHEMAS = {
     "4 Filter Type A": ParameterSchema(
         scaling=ScalingType.CUSTOM,
         range_min=0,
-        range_max=6,
+        range_max=7,
         unit=ParameterUnit.NONE,
         musical_meaning="High-mid band filter type",
         allowed_values=["Low Cut 48", "Low Cut 12", "Low Shelf", "Bell", "Notch", "High Shelf", "High Cut 12", "High Cut 48"]
@@ -253,7 +253,7 @@ EQ_EIGHT_SCHEMAS = {
     "5 Filter Type A": ParameterSchema(
         scaling=ScalingType.CUSTOM,
         range_min=0,
-        range_max=6,
+        range_max=7,
         unit=ParameterUnit.NONE,
         musical_meaning="High band filter type",
         allowed_values=["Low Cut 48", "Low Cut 12", "Low Shelf", "Bell", "Notch", "High Shelf", "High Cut 12", "High Cut 48"]
@@ -261,7 +261,7 @@ EQ_EIGHT_SCHEMAS = {
     "6 Filter Type A": ParameterSchema(
         scaling=ScalingType.CUSTOM,
         range_min=0,
-        range_max=6,
+        range_max=7,
         unit=ParameterUnit.NONE,
         musical_meaning="High band filter type",
         allowed_values=["Low Cut 48", "Low Cut 12", "Low Shelf", "Bell", "Notch", "High Shelf", "High Cut 12", "High Cut 48"]
@@ -269,7 +269,7 @@ EQ_EIGHT_SCHEMAS = {
     "7 Filter Type A": ParameterSchema(
         scaling=ScalingType.CUSTOM,
         range_min=0,
-        range_max=6,
+        range_max=7,
         unit=ParameterUnit.NONE,
         musical_meaning="High band filter type",
         allowed_values=["Low Cut 48", "Low Cut 12", "Low Shelf", "Bell", "Notch", "High Shelf", "High Cut 12", "High Cut 48"]
@@ -277,7 +277,7 @@ EQ_EIGHT_SCHEMAS = {
     "8 Filter Type A": ParameterSchema(
         scaling=ScalingType.CUSTOM,
         range_min=0,
-        range_max=6,
+        range_max=7,
         unit=ParameterUnit.NONE,
         musical_meaning="High band filter type",
         allowed_values=["Low Cut 48", "Low Cut 12", "Low Shelf", "Bell", "Notch", "High Shelf", "High Cut 12", "High Cut 48"]
