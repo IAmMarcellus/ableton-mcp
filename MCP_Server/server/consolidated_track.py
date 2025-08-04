@@ -8,30 +8,47 @@ from . import mcp, get_ableton_connection
 logger = logging.getLogger("AbletonMCPServer")
 
 @mcp.tool()
-def track_management(ctx: Context, action: str, track_index: int, params: Optional[Dict[str, Any]] = None) -> str:
+def track_management(ctx: Context, action: str, track_index: Optional[int] = None, params: Optional[Dict[str, Any]] = None) -> str:
     """
     Manage tracks in Ableton Live.
     
     Parameters:
     - action: The action to perform on the track
-    - track_index: The index of the track (0-based)
+    - track_index: The index of the track (0-based) - optional for some actions
     - params: Optional parameters for the action
     
     Actions:
-    - get_info: Get information about a specific track
-    - set_name: Set the track name (requires params: {"name": str})
-    - set_volume: Set the track volume (requires params: {"volume": float, 0.0-1.0})
-    - set_pan: Set the track pan (requires params: {"pan": float, -1.0 to 1.0})
-    - arm: Arm the track for recording
-    - disarm: Disarm the track
-    - mute: Mute the track
-    - unmute: Unmute the track
-    - solo: Solo the track
-    - unsolo: Unsolo the track
+    - get_info: Get information about a specific track (requires track_index)
+    - set_name: Set the track name (requires track_index, params: {"name": str})
+    - set_volume: Set the track volume (requires track_index, params: {"volume": float, 0.0-1.0} or {"value": float, 0.0-1.0} for backward compatibility)
+    - set_pan: Set the track pan (requires track_index, params: {"pan": float, -1.0 to 1.0})
+    - arm: Arm the track for recording (requires track_index)
+    - disarm: Disarm the track (requires track_index)
+    - mute: Mute the track (requires track_index)
+    - unmute: Unmute the track (requires track_index)
+    - solo: Solo the track (requires track_index)
+    - unsolo: Unsolo the track (requires track_index)
+    - group: Group multiple tracks together (params: {"track_indices": list of int})
+    - ungroup: Ungroup a group track (requires track_index of group track)
+    - get_group_info: Get group information for a track (requires track_index)
     """
     try:
         with get_ableton_connection() as ableton:
             params = params or {}
+            
+            # Actions that don't require track_index or handle it differently
+            if action == "group":
+                track_indices = params.get("track_indices")
+                if not track_indices:
+                    return "Error: track_indices parameter is required for group action"
+                if not isinstance(track_indices, list) or len(track_indices) < 2:
+                    return "Error: track_indices must be a list of at least 2 track indices"
+                result = ableton.send_command("group_tracks", {"track_indices": track_indices})
+                return json.dumps(result, indent=2)
+            
+            # All other actions require track_index
+            if track_index is None:
+                return f"Error: track_index parameter is required for '{action}' action"
             
             if action == "get_info":
                 result = ableton.send_command("get_track_info", {"track_index": track_index})
@@ -45,12 +62,15 @@ def track_management(ctx: Context, action: str, track_index: int, params: Option
                 return f"Set track {track_index} name to '{name}'"
                 
             elif action == "set_volume":
+                # Support both 'volume' (new) and 'value' (legacy) parameters for backward compatibility
                 volume = params.get("volume")
                 if volume is None:
-                    return "Error: volume parameter is required for set_volume action"
+                    volume = params.get("value")  # Backward compatibility
+                if volume is None:
+                    return "Error: volume parameter (or value for backward compatibility) is required for set_volume action"
                 if not 0.0 <= volume <= 1.0:
                     return "Error: volume must be between 0.0 and 1.0"
-                result = ableton.send_command("set_track_volume", {"track_index": track_index, "volume": volume})
+                result = ableton.send_command("set_track_volume", {"track_index": track_index, "value": volume})
                 return f"Set track {track_index} volume to {volume}"
                 
             elif action == "set_pan":
@@ -86,8 +106,16 @@ def track_management(ctx: Context, action: str, track_index: int, params: Option
                 result = ableton.send_command("unsolo_track", {"track_index": track_index})
                 return f"Unsoloed track {track_index}"
                 
+            elif action == "ungroup":
+                result = ableton.send_command("ungroup_tracks", {"group_track_index": track_index})
+                return json.dumps(result, indent=2)
+                
+            elif action == "get_group_info":
+                result = ableton.send_command("get_group_info", {"track_index": track_index})
+                return json.dumps(result, indent=2)
+                
             else:
-                return f"Error: Unknown action '{action}'. Available actions: get_info, set_name, set_volume, set_pan, arm, disarm, mute, unmute, solo, unsolo"
+                return f"Error: Unknown action '{action}'. Available actions: get_info, set_name, set_volume, set_pan, arm, disarm, mute, unmute, solo, unsolo, group, ungroup, get_group_info"
                 
     except Exception as e:
         logger.error(f"Error in track_management: {str(e)}")
