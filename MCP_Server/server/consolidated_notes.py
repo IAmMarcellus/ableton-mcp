@@ -21,15 +21,22 @@ def notes_management(ctx: Context, action: str, track_index: int, clip_index: in
     Actions:
     - get_notes: Get all notes in a clip
     - add_notes: Add notes to a clip (requires params: {"notes": List[Dict]})
+    - remove_notes: Remove notes within time and pitch ranges (requires params with optional: "from_time", "time_span", "from_pitch", "pitch_span")
     - clear_notes: Clear all notes from a clip
     - replace_notes: Replace all notes in a clip (requires params: {"notes": List[Dict]})
     
     Note format for add_notes and replace_notes:
     Each note should be a dict with: {"pitch": int, "start": float, "length": float, "velocity": int}
     - pitch: MIDI note number (0-127)
-    - start: Start time in beats
-    - length: Note length in beats
+    - start: Start time in beats (converted to "time" for Remote Script)
+    - length: Note length in beats (converted to "duration" for Remote Script)
     - velocity: Note velocity (0-127)
+    
+    For remove_notes, optional parameters:
+    - from_time: Start time for removal range (default: 0.0)
+    - time_span: Time span for removal (default: 1e9 to cover entire clip)
+    - from_pitch: Start pitch for removal range (default: 0)
+    - pitch_span: Pitch span for removal (default: 128 to cover all pitches)
     """
     try:
         with get_ableton_connection() as ableton:
@@ -47,7 +54,8 @@ def notes_management(ctx: Context, action: str, track_index: int, clip_index: in
                 if not notes:
                     return "Error: notes parameter is required for add_notes action"
                 
-                # Validate note format
+                # Validate note format and convert field names
+                converted_notes = []
                 for i, note in enumerate(notes):
                     if not all(key in note for key in ["pitch", "start", "length", "velocity"]):
                         return f"Error: Note {i} is missing required fields (pitch, start, length, velocity)"
@@ -57,13 +65,41 @@ def notes_management(ctx: Context, action: str, track_index: int, clip_index: in
                         return f"Error: Note {i} velocity must be between 0 and 127"
                     if note["length"] <= 0:
                         return f"Error: Note {i} length must be positive"
-                
+                    
+                    # Convert field names for Remote Script compatibility
+                    converted_note = {
+                        "pitch": note["pitch"],
+                        "time": note["start"],  # start -> time
+                        "duration": note["length"],  # length -> duration
+                        "velocity": note["velocity"]
+                    }
+                    if "mute" in note:
+                        converted_note["mute"] = note["mute"]
+                    converted_notes.append(converted_note)
+
                 result = ableton.send_command("add_notes_to_clip", {
                     "track_index": track_index,
                     "clip_index": clip_index,
-                    "notes": notes
+                    "notes": converted_notes
                 })
                 return f"Added {len(notes)} notes to clip at track {track_index}, slot {clip_index}"
+                
+            elif action == "remove_notes":
+                # Get optional parameters for note removal
+                from_time = params.get("from_time", 0.0)
+                time_span = params.get("time_span", 1e9)  # Large number to cover entire clip by default
+                from_pitch = params.get("from_pitch", 0)
+                pitch_span = params.get("pitch_span", 128)  # Cover all MIDI pitches by default
+                
+                result = ableton.send_command("remove_notes_extended", {
+                    "track_index": track_index,
+                    "clip_index": clip_index,
+                    "from_time": from_time,
+                    "time_span": time_span,
+                    "from_pitch": from_pitch,
+                    "pitch_span": pitch_span
+                })
+                return f"Removed notes from clip at track {track_index}, slot {clip_index} (time: {from_time}-{from_time + time_span}, pitch: {from_pitch}-{from_pitch + pitch_span})"
                 
             elif action == "clear_notes":
                 result = ableton.send_command("clear_clip_notes", {
@@ -75,7 +111,8 @@ def notes_management(ctx: Context, action: str, track_index: int, clip_index: in
             elif action == "replace_notes":
                 notes = params.get("notes", [])
                 
-                # Validate note format
+                # Validate note format and convert field names
+                converted_notes = []
                 for i, note in enumerate(notes):
                     if not all(key in note for key in ["pitch", "start", "length", "velocity"]):
                         return f"Error: Note {i} is missing required fields (pitch, start, length, velocity)"
@@ -85,24 +122,35 @@ def notes_management(ctx: Context, action: str, track_index: int, clip_index: in
                         return f"Error: Note {i} velocity must be between 0 and 127"
                     if note["length"] <= 0:
                         return f"Error: Note {i} length must be positive"
-                
+                    
+                    # Convert field names for Remote Script compatibility
+                    converted_note = {
+                        "pitch": note["pitch"],
+                        "time": note["start"],  # start -> time
+                        "duration": note["length"],  # length -> duration
+                        "velocity": note["velocity"]
+                    }
+                    if "mute" in note:
+                        converted_note["mute"] = note["mute"]
+                    converted_notes.append(converted_note)
+
                 # First clear existing notes, then add new ones
                 ableton.send_command("clear_clip_notes", {
                     "track_index": track_index,
                     "clip_index": clip_index
                 })
                 
-                if notes:  # Only add notes if there are any
+                if converted_notes:  # Only add notes if there are any
                     ableton.send_command("add_notes_to_clip", {
                         "track_index": track_index,
                         "clip_index": clip_index,
-                        "notes": notes
+                        "notes": converted_notes
                     })
                 
                 return f"Replaced notes in clip at track {track_index}, slot {clip_index} with {len(notes)} new notes"
                 
             else:
-                return f"Error: Unknown action '{action}'. Available actions: get_notes, add_notes, clear_notes, replace_notes"
+                return f"Error: Unknown action '{action}'. Available actions: get_notes, add_notes, remove_notes, clear_notes, replace_notes"
                 
     except Exception as e:
         logger.error(f"Error in notes_management: {str(e)}")
