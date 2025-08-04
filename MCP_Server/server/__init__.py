@@ -105,6 +105,9 @@ mcp = FastMCP(
     lifespan=server_lifespan
 )
 
+# Note: MCP Resources support will be added in a future update
+# The FastMCP framework's resource API needs further investigation
+
 # Import all consolidated handler modules to register their endpoints
 from . import consolidated_session
 from . import consolidated_track

@@ -357,7 +357,7 @@ def install_remote_script(ableton_path: Optional[str] = None, force: bool = Fals
         
         # Wait for Ableton to start
         print("\nWaiting for Ableton Live to start...")
-        time.sleep(4)
+        time.sleep(5)
         
 
         print("\nRestarted Live successfully")

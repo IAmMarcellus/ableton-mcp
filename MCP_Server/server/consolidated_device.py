@@ -1,16 +1,23 @@
 # Consolidated device parameters functionality for AbletonMCP
 import json
 import logging
-import sys
-import os
 from typing import Dict, Any, Optional, Union
 from mcp.server.fastmcp import Context
 from . import mcp, get_ableton_connection
 from ..utils import _get_parameter_purpose
+from ..parameter_conversion import (
+    musical_to_normalized, normalized_to_musical, get_parameter_info,
+    format_musical_value, suggest_musical_value, ParameterConversionError,
+    ParameterValidationError
+)
+from ..parameter_schemas import (
+    get_device_schema, get_parameter_schema, list_supported_devices,
+    list_device_parameters, ParameterUnit, PARAMETER_CATEGORIES, ESSENTIAL_KEYWORDS,
+    MODULATION_KEYWORDS, EFFECTS_KEYWORDS, FILTER_KEYWORDS, PARAMETER_SUGGESTIONS_STRUCTURE,
+    DEVICE_SUGGESTIONS, DEVICE_TYPE_KEYWORDS
+)
 
-# Add the project root to sys.path to import constants
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
-from constants import PARAMETER_CATEGORIES, ESSENTIAL_KEYWORDS, MODULATION_KEYWORDS, EFFECTS_KEYWORDS, FILTER_KEYWORDS, PARAMETER_SUGGESTIONS_STRUCTURE, DEVICE_SUGGESTIONS, DEVICE_TYPE_KEYWORDS
+# Constants are now imported from parameter_schemas
 
 logger = logging.getLogger("AbletonMCPServer")
 
@@ -33,6 +40,10 @@ def device_parameters(ctx: Context, action: str, track_index: int, device_index:
     - search: Search for parameters by name (params: {"search_term": str})
     - get_suggestions: Get intelligent parameter suggestions based on device type
     - set_macro: Set macro control value (params: {"macro_number": int, "value": float})
+    - set_musical: Set parameter using musical units (params: {"parameter_name": str, "value": float/str, "unit": str (optional)})
+    - get_schema: Get parameter schema for a device
+    - get_musical_values: Get current parameters in musical units
+    - validate_musical_value: Check if a musical value is valid for a parameter (params: {"parameter_name": str, "value": float/str})
     """
     try:
         ableton = get_ableton_connection()
@@ -277,8 +288,221 @@ def device_parameters(ctx: Context, action: str, track_index: int, device_index:
             else:
                 return f"Failed to set {macro_name}: {result.get('message', 'Parameter not found or device does not support macros')}"
                 
+        elif action == "set_musical":
+            parameter_name = params.get("parameter_name")
+            value = params.get("value")
+            # unit = params.get("unit")  # Optional unit override - TODO: implement unit override
+            
+            if parameter_name is None or value is None:
+                return "Error: parameter_name and value are required for set_musical action"
+            
+            try:
+                # Get device info to determine device name
+                device_info = ableton.send_command("get_device_parameters", {
+                    "track_index": track_index,
+                    "device_index": device_index
+                })
+                
+                if "error" in device_info:
+                    return json.dumps(device_info, indent=2)
+                
+                device_name = device_info.get("device_name", "Unknown")
+                
+                # Convert musical value to normalized
+                normalized_value = musical_to_normalized(device_name, parameter_name, value)
+                
+                # Set the parameter using normalized value
+                result = ableton.send_command("set_device_parameter", {
+                    "track_index": track_index,
+                    "device_index": device_index,
+                    "parameter_name": parameter_name,
+                    "value": normalized_value
+                })
+                
+                if "parameter_name" in result:
+                    # Get parameter info for formatting
+                    param_info = get_parameter_info(device_name, parameter_name)
+                    if param_info:
+                        formatted_value = format_musical_value(value, ParameterUnit(param_info["unit"]))
+                        return f"Set parameter '{result['parameter_name']}' of device '{result['device_name']}' to {formatted_value}"
+                    else:
+                        return f"Set parameter '{result['parameter_name']}' of device '{result['device_name']}' to {value}"
+                else:
+                    return f"Failed to set parameter: {result.get('message', 'Unknown error')}"
+                    
+            except (ParameterConversionError, ParameterValidationError) as e:
+                return f"Parameter error: {str(e)}"
+            except Exception as e:
+                return f"Error setting musical parameter: {str(e)}"
+                
+        elif action == "get_schema":
+            try:
+                # Get device info to determine device name
+                device_info = ableton.send_command("get_device_parameters", {
+                    "track_index": track_index,
+                    "device_index": device_index
+                })
+                
+                if "error" in device_info:
+                    return json.dumps(device_info, indent=2)
+                
+                device_name = device_info.get("device_name", "Unknown")
+                device_schema = get_device_schema(device_name)
+                
+                if not device_schema:
+                    return f"No parameter schema available for device '{device_name}'. Supported devices: {', '.join(list_supported_devices())}"
+                
+                # Convert schema to JSON-serializable format
+                schema_info = {
+                    "device_name": device_name,
+                    "supported_parameters": {},
+                    "total_parameters": len(device_schema)
+                }
+                
+                for param_name, schema in device_schema.items():
+                    schema_info["supported_parameters"][param_name] = {
+                        "scaling": schema.scaling.value,
+                        "range": [schema.range_min, schema.range_max],
+                        "unit": schema.unit.value,
+                        "musical_meaning": schema.musical_meaning,
+                        "step_size": schema.step_size,
+                        "allowed_values": schema.allowed_values
+                    }
+                
+                return json.dumps(schema_info, indent=2)
+                
+            except Exception as e:
+                return f"Error getting schema: {str(e)}"
+                
+        elif action == "get_musical_values":
+            try:
+                # Get current device parameters
+                device_info = ableton.send_command("get_device_parameters", {
+                    "track_index": track_index,
+                    "device_index": device_index
+                })
+                
+                if "error" in device_info:
+                    return json.dumps(device_info, indent=2)
+                
+                device_name = device_info.get("device_name", "Unknown")
+                parameters = device_info.get("parameters", [])
+                
+                musical_values = {
+                    "device_name": device_name,
+                    "parameters": {},
+                    "unsupported_parameters": []
+                }
+                
+                for param in parameters:
+                    param_name = param["name"]
+                    normalized_value = param["value"]
+                    
+                    try:
+                        # Convert to musical value
+                        musical_value = normalized_to_musical(device_name, param_name, normalized_value)
+                        param_info = get_parameter_info(device_name, param_name)
+                        
+                        if param_info:
+                            formatted_value = format_musical_value(musical_value, ParameterUnit(param_info["unit"]))
+                            musical_values["parameters"][param_name] = {
+                                "musical_value": musical_value,
+                                "formatted_value": formatted_value,
+                                "unit": param_info["unit"],
+                                "normalized_value": normalized_value,
+                                "musical_meaning": param_info["musical_meaning"]
+                            }
+                        else:
+                            musical_values["parameters"][param_name] = {
+                                "musical_value": musical_value,
+                                "formatted_value": str(musical_value),
+                                "normalized_value": normalized_value
+                            }
+                    except (ParameterConversionError, ParameterValidationError):
+                        # Parameter not supported by schema
+                        musical_values["unsupported_parameters"].append({
+                            "name": param_name,
+                            "normalized_value": normalized_value
+                        })
+                
+                return json.dumps(musical_values, indent=2)
+                
+            except Exception as e:
+                return f"Error getting musical values: {str(e)}"
+                
+        elif action == "validate_musical_value":
+            parameter_name = params.get("parameter_name")
+            value = params.get("value")
+            
+            if parameter_name is None or value is None:
+                return "Error: parameter_name and value are required for validate_musical_value action"
+            
+            try:
+                # Get device info to determine device name
+                device_info = ableton.send_command("get_device_parameters", {
+                    "track_index": track_index,
+                    "device_index": device_index
+                })
+                
+                if "error" in device_info:
+                    return json.dumps(device_info, indent=2)
+                
+                device_name = device_info.get("device_name", "Unknown")
+                
+                # Try to convert the value (this will validate it)
+                normalized_value = musical_to_normalized(device_name, parameter_name, value)
+                param_info = get_parameter_info(device_name, parameter_name)
+                
+                validation_result = {
+                    "valid": True,
+                    "device_name": device_name,
+                    "parameter_name": parameter_name,
+                    "musical_value": value,
+                    "normalized_value": normalized_value
+                }
+                
+                if param_info:
+                    formatted_value = format_musical_value(value, ParameterUnit(param_info["unit"]))
+                    validation_result.update({
+                        "formatted_value": formatted_value,
+                        "unit": param_info["unit"],
+                        "range": param_info["range"],
+                        "musical_meaning": param_info["musical_meaning"]
+                    })
+                
+                return json.dumps(validation_result, indent=2)
+                
+            except (ParameterConversionError, ParameterValidationError) as e:
+                validation_result = {
+                    "valid": False,
+                    "error": str(e),
+                    "parameter_name": parameter_name,
+                    "attempted_value": value
+                }
+                
+                # Try to get parameter info for helpful error context
+                try:
+                    device_info = ableton.send_command("get_device_parameters", {
+                        "track_index": track_index,
+                        "device_index": device_index
+                    })
+                    device_name = device_info.get("device_name", "Unknown")
+                    param_info = get_parameter_info(device_name, parameter_name)
+                    if param_info:
+                        validation_result.update({
+                            "expected_range": param_info["range"],
+                            "expected_unit": param_info["unit"],
+                            "suggestion": suggest_musical_value(device_name, parameter_name)
+                        })
+                except Exception:
+                    pass
+                
+                return json.dumps(validation_result, indent=2)
+            except Exception as e:
+                return f"Error validating musical value: {str(e)}"
+        
         else:
-            return f"Error: Unknown action '{action}'. Available actions: get, set, get_common, set_by_type, search, get_suggestions, set_macro"
+            return f"Error: Unknown action '{action}'. Available actions: get, set, get_common, set_by_type, search, get_suggestions, set_macro, set_musical, get_schema, get_musical_values, validate_musical_value"
             
     except Exception as e:
         logger.error(f"Error in device_parameters: {str(e)}")
