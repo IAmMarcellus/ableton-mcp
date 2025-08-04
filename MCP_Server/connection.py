@@ -133,6 +133,7 @@ class AbletonConnectionPool:
     
     def _test_connection(self, conn: "AbletonConnection") -> bool:
         """Test if a connection is still valid"""
+        original_timeout = None
         try:
             if conn.sock is None:
                 return False
@@ -157,7 +158,7 @@ class AbletonConnectionPool:
         except:
             # Restore original timeout in case of exception
             try:
-                if conn.sock is not None:
+                if conn.sock is not None and original_timeout is not None:
                     conn.sock.settimeout(original_timeout)
             except:
                 pass  # Ignore errors when trying to restore timeout
