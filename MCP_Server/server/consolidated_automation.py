@@ -220,22 +220,22 @@ def automation_recording(ctx: Context, action: str, params: Optional[Dict[str, A
             params = params or {}
             
             if action == "start":
-            track_index = params.get("track_index")
-            result = ableton.send_command("start_automation_recording", {
-                "track_index": track_index
-            })
-            return json.dumps(result, indent=2)
-            
-        elif action == "stop":
-            result = ableton.send_command("stop_automation_recording", {})
-            return json.dumps(result, indent=2)
-            
-        elif action == "get_status":
-            result = ableton.send_command("get_automation_recording_status", {})
-            return json.dumps(result, indent=2)
-            
-        else:
-            return f"Error: Unknown action '{action}'. Available actions: start, stop, get_status"
+                track_index = params.get("track_index")
+                result = ableton.send_command("start_automation_recording", {
+                    "track_index": track_index
+                })
+                return json.dumps(result, indent=2)
+                
+            elif action == "stop":
+                result = ableton.send_command("stop_automation_recording", {})
+                return json.dumps(result, indent=2)
+                
+            elif action == "get_status":
+                result = ableton.send_command("get_automation_recording_status", {})
+                return json.dumps(result, indent=2)
+                
+            else:
+                return f"Error: Unknown action '{action}'. Available actions: start, stop, get_status"
             
     except Exception as e:
         logger.error(f"Error in automation_recording: {str(e)}")
