@@ -25,12 +25,12 @@ def eq_control(ctx: Context, action: str, track_index: int, device_index: int, p
     - params: Optional parameters for the action
     
     Actions:
-    - set_band: Set parameters for a specific band (params: {"band_index": int, "frequency": float (Hz), "gain": float (dB), "q": float, "filter_type": str/int})
+    - set_band: Set parameters for a specific band (params: {"band_index": int, "frequency": float (Hz), "gain": float (dB), "q"|"resonance": float, "filter_type"|"type": str/int})
     - set_global: Set global EQ parameters (params: {"scale": float (dB), "mode": str/int, "oversampling": bool})
     - apply_preset: Apply an EQ preset (params: {"preset_type": str})
     - apply_device_preset: Apply a device preset (params: {"preset_name": str})
     - get_available_presets: Get list of available presets
-    - set_band_musical: Set band parameters using musical units (params: {"band_index": int, "frequency": float (Hz), "gain": float (dB), "q": float, "filter_type": str})
+    - set_band_musical: Set band parameters using musical units (params: {"band_index": int, "frequency": float (Hz), "gain": float (dB), "q"|"resonance": float, "filter_type"|"type": str})
     """
     try:
         ableton = get_ableton_connection()
@@ -50,8 +50,10 @@ def eq_control(ctx: Context, action: str, track_index: int, device_index: int, p
             band_index = params.get("band_index")
             frequency = params.get("frequency")
             gain = params.get("gain")
-            q = params.get("q")
-            filter_type = params.get("filter_type")
+            # Support both "q" and "resonance" for backward compatibility
+            q = params.get("q") or params.get("resonance")
+            # Support both "filter_type" and "type" for backward compatibility
+            filter_type = params.get("filter_type") or params.get("type")
             
             if band_index is None:
                 return "Error: band_index is required for set_band action"
@@ -109,27 +111,36 @@ def eq_control(ctx: Context, action: str, track_index: int, device_index: int, p
             if filter_type is not None:
                 type_param_name = f"{band_index + 1} Filter Type A"
                 
-                filter_types = {
-                    "low_cut": 0, "high_cut": 1, "low_shelf": 2, "high_shelf": 3,
-                    "bell": 4, "notch": 5, "flat": 6
+                # Map preset filter type names to schema names for compatibility
+                filter_type_mapping = {
+                    "low_cut": "Low Cut 48",
+                    "high_cut": "High Cut 48", 
+                    "low_shelf": "Low Shelf",
+                    "high_shelf": "High Shelf",
+                    "bell": "Bell",
+                    "notch": "Notch",
+                    "flat": "Bell"  # Flat is essentially a bell with 0 gain
                 }
                 
-                if isinstance(filter_type, str):
-                    filter_type_lower = filter_type.lower()
-                    if filter_type_lower in filter_types:
-                        type_value = filter_types[filter_type_lower] / 6.0
-                    else:
-                        return f"Error: Unknown filter type '{filter_type}'. Available types: {', '.join(filter_types.keys())}"
+                # Convert to string and lowercase for comparison
+                filter_type_key = str(filter_type).lower()
+                if filter_type_key in filter_type_mapping:
+                    schema_filter_type = filter_type_mapping[filter_type_key]
                 else:
-                    type_value = filter_type / 6.0
+                    # Try using the value as-is (in case it's already in schema format)
+                    schema_filter_type = filter_type
                 
-                result = ableton.send_command("set_device_parameter", {
-                    "track_index": track_index,
-                    "device_index": device_index,
-                    "parameter_name": type_param_name,
-                    "value": type_value
-                })
-                results.append(f"type: {filter_type}")
+                try:
+                    normalized_type = musical_to_normalized("EQ Eight", type_param_name, schema_filter_type)
+                    result = ableton.send_command("set_device_parameter", {
+                        "track_index": track_index,
+                        "device_index": device_index,
+                        "parameter_name": type_param_name,
+                        "value": normalized_type
+                    })
+                    results.append(f"type: {filter_type}")
+                except (ParameterConversionError, ParameterValidationError) as e:
+                    results.append(f"type error: {str(e)}")
             
             if results:
                 return f"Set EQ band {band_index + 1}: {', '.join(results)}"
