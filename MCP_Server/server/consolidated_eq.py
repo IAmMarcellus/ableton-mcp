@@ -242,7 +242,7 @@ def eq_control(ctx: Context, action: str, track_index: int, device_index: int, p
                         band_results.append(f"frequency error: {str(e)}")
                 
                 # Set gain if provided
-                if gain is not None:
+                if "gain" in band_config:
                     gain_param_name = f"{band_index + 1} Gain A"
                     gain = band_config["gain"]
                     try:
