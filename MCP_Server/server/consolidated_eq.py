@@ -336,8 +336,11 @@ def eq_control(ctx: Context, action: str, track_index: int, device_index: int, p
                     else:
                         continue
                     
-                    # Set the parameter value
-                    value = param_config.get("value", 0.5)
+                    # Set the parameter value - require explicit value to avoid configuration errors
+                    if "value" not in param_config:
+                        results.append(f"Error: Missing 'value' field for parameter {param_config}")
+                        continue
+                    value = param_config["value"]
                     result = ableton.send_command("set_device_parameter", {
                         "track_index": track_index,
                         "device_index": device_index,
