@@ -664,7 +664,8 @@ class TrackMixin:
             sidechain_params = []
             for param in device.parameters:
                 param_name = param.name.lower()
-                if 'sidechain' in param_name or 'side chain' in param_name:
+                # Check for both full "sidechain" and abbreviated "s/c" parameters
+                if 'sidechain' in param_name or 'side chain' in param_name or 's/c' in param_name:
                     sidechain_params.append(param)
             
             if not sidechain_params:
@@ -673,7 +674,9 @@ class TrackMixin:
             # Enable sidechain (this is device-specific implementation)
             # For Ableton's Compressor, we need to enable the sidechain
             for param in device.parameters:
-                if 'sidechain' in param.name.lower() and 'on' in param.name.lower():
+                param_name = param.name.lower()
+                # Look for sidechain enable parameter (S/C On or similar)
+                if ('sidechain' in param_name or 's/c' in param_name) and 'on' in param_name:
                     param.value = 1.0  # Enable sidechain
                     break
             
@@ -708,7 +711,8 @@ class TrackMixin:
             sidechain_info = {}
             for param in device.parameters:
                 param_name = param.name.lower()
-                if 'sidechain' in param_name or 'side chain' in param_name:
+                # Check for both full "sidechain" and abbreviated "s/c" parameters
+                if 'sidechain' in param_name or 'side chain' in param_name or 's/c' in param_name:
                     sidechain_info[param.name] = param.value
             
             result = {
