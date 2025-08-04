@@ -246,9 +246,9 @@ def eq_control(ctx: Context, action: str, track_index: int, device_index: int, p
                     band_results.append(f"gain: {gain}dB")
                 
                 # Set Q if provided
-                if "q" in band_config:
+                if "resonance" in band_config:
                     q_param_name = f"{band_index + 1} Resonance A"
-                    q = band_config["q"]
+                    q = band_config["resonance"]
                     normalized_q = (q - 0.1) / 9.9
                     normalized_q = max(0.0, min(1.0, normalized_q))
                     
@@ -261,9 +261,9 @@ def eq_control(ctx: Context, action: str, track_index: int, device_index: int, p
                     band_results.append(f"Q: {q}")
                 
                 # Set filter type if provided
-                if "type" in band_config:
+                if "filter_type" in band_config:
                     type_param_name = f"{band_index + 1} Filter Type A"
-                    filter_type = band_config["type"]
+                    filter_type = band_config["filter_type"]
                     
                     filter_types = {
                         "low_cut": 0, "high_cut": 1, "low_shelf": 2, "high_shelf": 3,

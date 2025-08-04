@@ -719,58 +719,58 @@ EQ_PRESETS = {
     "flat": {
         "description": "Flat response (reset)",
         "bands": [
-            {"band": 1, "gain": 0, "frequency": 80, "resonance": 0.7, "filter_type": "Low Shelf"},
-            {"band": 2, "gain": 0, "frequency": 240, "resonance": 0.7, "filter_type": "Bell"},
-            {"band": 3, "gain": 0, "frequency": 750, "resonance": 0.7, "filter_type": "Bell"},
-            {"band": 4, "gain": 0, "frequency": 2500, "resonance": 0.7, "filter_type": "Bell"},
-            {"band": 5, "gain": 0, "frequency": 8000, "resonance": 0.7, "filter_type": "High Shelf"}
+            {"band": 0, "gain": 0, "frequency": 80, "resonance": 0.7, "filter_type": "low_shelf"},
+            {"band": 1, "gain": 0, "frequency": 240, "resonance": 0.7, "filter_type": "bell"},
+            {"band": 2, "gain": 0, "frequency": 750, "resonance": 0.7, "filter_type": "bell"},
+            {"band": 3, "gain": 0, "frequency": 2500, "resonance": 0.7, "filter_type": "bell"},
+            {"band": 4, "gain": 0, "frequency": 8000, "resonance": 0.7, "filter_type": "high_shelf"}
         ]
     },
     "bass_boost": {
         "description": "Bass boost for thin sources",
         "bands": [
-            {"band": 1, "gain": 6, "frequency": 100, "resonance": 0.7, "filter_type": "Low Shelf"},
-            {"band": 2, "gain": 2, "frequency": 300, "resonance": 0.8, "filter_type": "Bell"}
+            {"band": 0, "gain": 6, "frequency": 100, "resonance": 0.7, "filter_type": "low_shelf"},
+            {"band": 1, "gain": 2, "frequency": 300, "resonance": 0.8, "filter_type": "bell"}
         ]
     },
     "bass_cut": {
         "description": "Bass reduction for boomy sources",
         "bands": [
-            {"band": 1, "gain": -4, "frequency": 120, "resonance": 0.7, "filter_type": "Low Shelf"},
-            {"band": 2, "gain": -2, "frequency": 250, "resonance": 1.0, "filter_type": "Bell"}
+            {"band": 0, "gain": -4, "frequency": 120, "resonance": 0.7, "filter_type": "low_shelf"},
+            {"band": 1, "gain": -2, "frequency": 250, "resonance": 1.0, "filter_type": "bell"}
         ]
     },
     "mid_scoop": {
         "description": "Mid frequency reduction for clarity",
         "bands": [
-            {"band": 3, "gain": -4, "frequency": 800, "resonance": 1.0, "filter_type": "Bell"}
+            {"band": 2, "gain": -4, "frequency": 800, "resonance": 1.0, "filter_type": "bell"}
         ]
     },
     "presence": {
         "description": "High-mid boost for presence",
         "bands": [
-            {"band": 4, "gain": 3, "frequency": 3000, "resonance": 0.8, "filter_type": "Bell"}
+            {"band": 3, "gain": 3, "frequency": 3000, "resonance": 0.8, "filter_type": "bell"}
         ]
     },
     "air": {
         "description": "High frequency boost for air and sparkle",
         "bands": [
-            {"band": 5, "gain": 4, "frequency": 10000, "resonance": 0.7, "filter_type": "High Shelf"}
+            {"band": 4, "gain": 4, "frequency": 10000, "resonance": 0.7, "filter_type": "high_shelf"}
         ]
     },
     "telephone": {
         "description": "Telephone/lo-fi effect",
         "bands": [
-            {"band": 1, "gain": -15, "frequency": 600, "resonance": 0.7, "filter_type": "Low Cut 12"},
-            {"band": 5, "gain": -15, "frequency": 3000, "resonance": 0.7, "filter_type": "High Cut 12"}
+            {"band": 0, "gain": -15, "frequency": 600, "resonance": 0.7, "filter_type": "low_cut"},
+            {"band": 4, "gain": -15, "frequency": 3000, "resonance": 0.7, "filter_type": "high_cut"}
         ]
     },
     "vocal_presence": {
         "description": "Vocal clarity and presence",
         "bands": [
-            {"band": 2, "gain": -2, "frequency": 300, "resonance": 0.7, "filter_type": "Bell"},
-            {"band": 4, "gain": 3, "frequency": 3500, "resonance": 0.8, "filter_type": "Bell"},
-            {"band": 5, "gain": 2, "frequency": 10000, "resonance": 0.7, "filter_type": "High Shelf"}
+            {"band": 1, "gain": -2, "frequency": 300, "resonance": 0.7, "filter_type": "bell"},
+            {"band": 3, "gain": 3, "frequency": 3500, "resonance": 0.8, "filter_type": "bell"},
+            {"band": 4, "gain": 2, "frequency": 10000, "resonance": 0.7, "filter_type": "high_shelf"}
         ]
     }
 }
