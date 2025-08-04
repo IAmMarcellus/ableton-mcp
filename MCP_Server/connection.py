@@ -180,6 +180,20 @@ def get_ableton_connection_pool():
     
     return _connection_pool
 
+def reset_connection_pool():
+    """Reset the global connection pool to None after proper cleanup"""
+    global _connection_pool
+    
+    with _connection_pool_lock:
+        if _connection_pool is not None:
+            try:
+                _connection_pool.close_all()
+            except Exception as e:
+                logger.error(f"Error closing connection pool during reset: {str(e)}")
+            finally:
+                _connection_pool = None
+            logger.info("Global connection pool has been reset")
+
 def get_ableton_connection():
     """Get a connection context manager from the pool"""
     return get_ableton_connection_pool().get_connection()

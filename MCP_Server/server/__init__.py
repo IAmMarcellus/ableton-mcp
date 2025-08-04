@@ -33,15 +33,12 @@ async def server_lifespan(server: FastMCP) -> AsyncIterator[Dict[str, Any]]:
         
         yield {}
     finally:
-        # Import here to access the global pool variable
-        from ..connection import _connection_pool
+        # Import here to access the global pool variable and reset function
+        from ..connection import _connection_pool, reset_connection_pool
         if _connection_pool:
             logger.info("Closing connection pool on shutdown")
-            _connection_pool.close_all()
-            # Reset the global pool
-            import sys
-            if hasattr(sys.modules['MCP_Server.connection'], '_connection_pool'):
-                sys.modules['MCP_Server.connection']._connection_pool = None
+            # Use the proper reset function instead of direct module manipulation
+            reset_connection_pool()
         logger.info("AbletonMCP server shut down")
 
 # Create the MCP server with lifespan support
