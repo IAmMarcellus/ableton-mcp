@@ -165,13 +165,18 @@ class AbletonConnectionPool:
 
 # Global connection pool instance
 _connection_pool: Optional[AbletonConnectionPool] = None
+_connection_pool_lock = threading.Lock()
 
 def get_ableton_connection_pool():
     """Get or create the global connection pool"""
     global _connection_pool
     
+    # Use double-checked locking pattern to prevent race conditions
     if _connection_pool is None:
-        _connection_pool = AbletonConnectionPool(pool_size=4)
+        with _connection_pool_lock:
+            # Check again after acquiring lock in case another thread created it
+            if _connection_pool is None:
+                _connection_pool = AbletonConnectionPool(pool_size=4)
     
     return _connection_pool
 
@@ -179,13 +184,53 @@ def get_ableton_connection():
     """Get a connection context manager from the pool"""
     return get_ableton_connection_pool().get_connection()
 
+class LegacyConnectionWrapper:
+    """Wrapper for legacy connections that ensures proper cleanup"""
+    def __init__(self, connection, pool):
+        self.connection = connection
+        self.pool = pool
+        self._returned = False
+    
+    def __getattr__(self, name):
+        # Delegate all attribute access to the underlying connection
+        return getattr(self.connection, name)
+    
+    def __del__(self):
+        # Ensure connection is returned to pool when object is garbage collected
+        self.return_to_pool()
+    
+    def return_to_pool(self):
+        """Manually return the connection to the pool"""
+        if not self._returned and self.connection:
+            if self.pool._test_connection(self.connection):
+                self.pool.available_connections.put(self.connection)
+                logger.debug("Legacy connection returned to pool via manual return")
+            else:
+                logger.warning("Legacy connection failed validation, not returning to pool")
+            self._returned = True
+
 def get_ableton_connection_legacy():
-    """Legacy function - now uses connection pooling internally"""
+    """Legacy function - now uses connection pooling internally
+    
+    WARNING: This function is deprecated and can cause connection leaks.
+    Please migrate to using get_ableton_connection() which returns a context manager.
+    
+    If you must use this function, ensure you call return_to_pool() on the 
+    returned connection when done, or use it in a with statement.
+    """
+    import warnings
+    warnings.warn(
+        "get_ableton_connection_legacy() is deprecated and may cause connection leaks. "
+        "Use get_ableton_connection() which returns a context manager instead.",
+        DeprecationWarning,
+        stacklevel=2
+    )
+    
     pool = get_ableton_connection_pool()
-    # For legacy compatibility, get a connection and return it directly
-    # Note: This breaks the automatic return-to-pool, so prefer the context manager version
     try:
-        return pool.available_connections.get(timeout=2.0)
+        conn = pool.available_connections.get(timeout=2.0)
+        # Wrap in a class that can return connection to pool
+        return LegacyConnectionWrapper(conn, pool)
     except queue.Empty:
         raise Exception("No available connections in pool")
 
