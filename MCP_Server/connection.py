@@ -128,10 +128,8 @@ class AbletonConnectionPool:
                     if replacement_conn:
                         self.all_connections.append(replacement_conn)
                         logger.info("Created replacement connection for pool")
-                
-                # Put replacement connection in available queue (outside of lock)
-                if replacement_conn:
-                    self.available_connections.put(replacement_conn)
+                        # Put replacement connection in available queue (inside the lock to prevent race condition)
+                        self.available_connections.put(replacement_conn)
     
     def _test_connection(self, conn: "AbletonConnection") -> bool:
         """Test if a connection is still valid"""
@@ -139,16 +137,30 @@ class AbletonConnectionPool:
             if conn.sock is None:
                 return False
             
+            # Store original timeout to restore it later
+            original_timeout = conn.sock.gettimeout()
+            
             # Use SO_ERROR to check for socket errors - more reliable than sending empty data
             conn.sock.settimeout(0.1)
             error = conn.sock.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR)
             if error != 0:
+                # Restore original timeout before returning
+                conn.sock.settimeout(original_timeout)
                 return False
             
             # Additional check: try to get peer name to ensure connection is established
             conn.sock.getpeername()
+            
+            # Restore original timeout before returning
+            conn.sock.settimeout(original_timeout)
             return True
         except:
+            # Restore original timeout in case of exception
+            try:
+                if conn.sock is not None:
+                    conn.sock.settimeout(original_timeout)
+            except:
+                pass  # Ignore errors when trying to restore timeout
             return False
     
     def close_all(self):
