@@ -289,12 +289,10 @@ def eq_control(ctx: Context, action: str, track_index: int, device_index: int, p
                         "flat": "Bell"  # Flat is essentially a bell with 0 gain
                     }
                     
-                    if isinstance(filter_type, str):
-                        filter_type_lower = filter_type.lower()
-                        if filter_type_lower in filter_types:
-                            type_value = filter_types[filter_type_lower] / 6.0
-                        else:
-                            return f"Error: Unknown filter type '{filter_type}'. Available types: {', '.join(filter_types.keys())}"
+                    # Convert to string and lowercase for comparison
+                    filter_type_key = str(filter_type).lower()
+                    if filter_type_key in filter_type_mapping:
+                        schema_filter_type = filter_type_mapping[filter_type_key]
                     else:
                         # Try using the value as-is (in case it's already in schema format)
                         schema_filter_type = filter_type
