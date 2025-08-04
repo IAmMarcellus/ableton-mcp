@@ -51,9 +51,9 @@ def eq_control(ctx: Context, action: str, track_index: int, device_index: int, p
             frequency = params.get("frequency")
             gain = params.get("gain")
             # Support both "q" and "resonance" for backward compatibility
-            q = params.get("q") or params.get("resonance")
+            q = params.get("q") if "q" in params else params.get("resonance")
             # Support both "filter_type" and "type" for backward compatibility
-            filter_type = params.get("filter_type") or params.get("type")
+            filter_type = params.get("filter_type") if "filter_type" in params else params.get("type")
             
             if band_index is None:
                 return "Error: band_index is required for set_band action"
@@ -258,7 +258,7 @@ def eq_control(ctx: Context, action: str, track_index: int, device_index: int, p
                         band_results.append(f"gain error: {str(e)}")
                 
                 # Set Q if provided - support both "resonance" and "q" for backward compatibility
-                q_value = band_config.get("resonance") or band_config.get("q")
+                q_value = band_config.get("resonance") if "resonance" in band_config else band_config.get("q")
                 if q_value is not None:
                     q_param_name = f"{band_index + 1} Resonance A"
                     try:
@@ -274,7 +274,7 @@ def eq_control(ctx: Context, action: str, track_index: int, device_index: int, p
                         band_results.append(f"Q error: {str(e)}")
                 
                 # Set filter type if provided - support both "filter_type" and "type" for backward compatibility
-                filter_type = band_config.get("filter_type") or band_config.get("type")
+                filter_type = band_config.get("filter_type") if "filter_type" in band_config else band_config.get("type")
                 if filter_type is not None:
                     type_param_name = f"{band_index + 1} Filter Type A"
                     
