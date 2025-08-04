@@ -53,6 +53,7 @@ class AbletonConnectionPool:
     def get_connection(self, timeout: float = 5.0):
         """Get a connection from the pool with automatic return"""
         conn = None
+        broken_conn = None  # Track broken connections separately
         try:
             conn = self.available_connections.get(timeout=timeout)
             logger.debug("Acquired connection from pool")
@@ -75,12 +76,18 @@ class AbletonConnectionPool:
                     conn.disconnect()
                     if not conn.connect():
                         logger.warning("Failed to reconnect invalid connection, marking as unusable")
+                        broken_conn = conn  # Track broken connection for cleanup
                         conn = None  # Don't return broken connection to pool
                 except Exception as reconnect_error:
                     logger.error(f"Failed to reconnect connection: {str(reconnect_error)}")
+                    broken_conn = conn  # Track broken connection for cleanup
                     conn = None  # Don't return broken connection to pool
             raise
         finally:
+            # Handle broken connection cleanup and replacement in a single lock acquisition
+            replacement_conn = None
+            needs_replacement = False
+            
             if conn:
                 # Only return connection to pool if it's still valid
                 if self._test_connection(conn):
@@ -88,26 +95,43 @@ class AbletonConnectionPool:
                     logger.debug("Returned valid connection to pool")
                 else:
                     logger.warning("Connection failed final validation, not returning to pool")
-                    # Remove the broken connection from all_connections and try to create a replacement
-                    with self.lock:
+                    broken_conn = conn  # Mark for cleanup
+                    needs_replacement = True
+            elif broken_conn:
+                # Connection was marked as broken in except block
+                needs_replacement = True
+            
+            # Handle broken connection cleanup and replacement with single lock
+            if broken_conn or needs_replacement:
+                # Try to create replacement connection first (outside of lock)
+                if needs_replacement:
+                    try:
+                        replacement_conn = AbletonConnection()
+                        if not replacement_conn.connect():
+                            replacement_conn = None
+                            logger.warning("Failed to create replacement connection")
+                    except Exception as e:
+                        replacement_conn = None
+                        logger.error(f"Error creating replacement connection: {str(e)}")
+                
+                # Now handle cleanup and replacement in single lock acquisition
+                with self.lock:
+                    # Remove broken connection from all_connections if it exists
+                    if broken_conn:
                         try:
-                            self.all_connections.remove(conn)
+                            self.all_connections.remove(broken_conn)
                             logger.debug("Removed broken connection from pool")
                         except ValueError:
                             logger.debug("Broken connection not found in all_connections list")
                     
-                    # Try to create a replacement connection for the pool
-                    try:
-                        replacement_conn = AbletonConnection()
-                        if replacement_conn.connect():
-                            self.available_connections.put(replacement_conn)
-                            with self.lock:
-                                self.all_connections.append(replacement_conn)
-                            logger.info("Created replacement connection for pool")
-                        else:
-                            logger.warning("Failed to create replacement connection")
-                    except Exception as e:
-                        logger.error(f"Error creating replacement connection: {str(e)}")
+                    # Add replacement connection to all_connections if we created one
+                    if replacement_conn:
+                        self.all_connections.append(replacement_conn)
+                        logger.info("Created replacement connection for pool")
+                
+                # Put replacement connection in available queue (outside of lock)
+                if replacement_conn:
+                    self.available_connections.put(replacement_conn)
     
     def _test_connection(self, conn: "AbletonConnection") -> bool:
         """Test if a connection is still valid"""
