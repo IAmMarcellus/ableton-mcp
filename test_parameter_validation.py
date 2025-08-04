@@ -9,9 +9,6 @@ import sys
 import os
 import json
 
-# Add the MCP_Server directory to the path
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'MCP_Server'))
-
 from MCP_Server.parameter_conversion import (
     musical_to_normalized, normalized_to_musical, get_parameter_info,
     format_musical_value, suggest_musical_value, ParameterConversionError,
