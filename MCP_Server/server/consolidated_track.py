@@ -134,18 +134,30 @@ def track_creation(ctx: Context, track_type: str, name: Optional[str] = None) ->
         with get_ableton_connection() as ableton:
             if track_type == "midi":
                 result = ableton.send_command("create_midi_track", {"name": name} if name else {})
-                track_name = name or "MIDI Track"
-                return f"Created new MIDI track: {track_name}"
+                if result and result.get("success"):
+                    track_name = name or "MIDI Track"
+                    return f"Created new MIDI track: {track_name}"
+                else:
+                    error_msg = result.get("error", "Unknown error") if result else "No response from Ableton"
+                    return f"Error creating MIDI track: {error_msg}"
                 
             elif track_type == "audio":
                 result = ableton.send_command("create_audio_track", {"name": name} if name else {})
-                track_name = name or "Audio Track"
-                return f"Created new audio track: {track_name}"
+                if result and result.get("success"):
+                    track_name = name or "Audio Track"
+                    return f"Created new audio track: {track_name}"
+                else:
+                    error_msg = result.get("error", "Unknown error") if result else "No response from Ableton"
+                    return f"Error creating audio track: {error_msg}"
                 
             elif track_type == "return":
                 result = ableton.send_command("create_return_track", {"name": name} if name else {})
-                track_name = name or "Return Track"
-                return f"Created new return track: {track_name}"
+                if result and result.get("success"):
+                    track_name = name or "Return Track"
+                    return f"Created new return track: {track_name}"
+                else:
+                    error_msg = result.get("error", "Unknown error") if result else "No response from Ableton"
+                    return f"Error creating return track: {error_msg}"
                 
             else:
                 return f"Error: Unknown track type '{track_type}'. Available types: midi, audio, return"
