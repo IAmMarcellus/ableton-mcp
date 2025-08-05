@@ -1,12 +1,12 @@
 # AbletonMCP Server Package
-from mcp.server.fastmcp import FastMCP, Context
+from mcp.server.fastmcp import FastMCP
 import logging
 from contextlib import asynccontextmanager
 from typing import AsyncIterator, Dict, Any
 import asyncio
 
 # Import our modules
-from ..connection import AbletonConnection, get_ableton_connection_pool, get_ableton_connection as _get_pooled_connection
+from ..connection import AbletonConnection, get_ableton_connection as _get_pooled_connection # noqa: F401
 
 # Configure logging
 logging.basicConfig(level=logging.INFO, 
@@ -45,21 +45,25 @@ mcp = FastMCP(
     lifespan=server_lifespan
 )
 
+# Import all consolidated handler modules to register their endpoints
+# These imports are necessary for MCP tool registration (side effects)
+# Import AFTER mcp is defined to avoid circular imports
+from . import consolidated_session  # noqa: F401, E402
+from . import consolidated_track  # noqa: F401, E402
+from . import consolidated_clip  # noqa: F401, E402
+from . import consolidated_notes  # noqa: F401, E402
+from . import consolidated_routing  # noqa: F401, E402
+from . import consolidated_recording  # noqa: F401, E402
+from . import consolidated_device  # noqa: F401, E402
+from . import consolidated_effects  # noqa: F401, E402
+from . import consolidated_eq  # noqa: F401, E402
+from . import consolidated_browser  # noqa: F401, E402
+from . import consolidated_automation  # noqa: F401, E402
+
 # Note: MCP Resources support will be added in a future update
 # The FastMCP framework's resource API needs further investigation
 
-# Import all consolidated handler modules to register their endpoints
-from . import consolidated_session
-from . import consolidated_track
-from . import consolidated_clip
-from . import consolidated_notes
-from . import consolidated_routing
-from . import consolidated_recording
-from . import consolidated_device
-from . import consolidated_effects
-from . import consolidated_eq
-from . import consolidated_browser
-from . import consolidated_automation
+
 
 def main():
     """Run the MCP server"""

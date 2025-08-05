@@ -2,7 +2,6 @@ import socket
 import json
 import logging
 import platform
-import time
 import queue
 import threading
 from contextlib import contextmanager
@@ -84,9 +83,10 @@ class AbletonConnectionPool:
                     conn = None  # Don't return broken connection to pool
             raise
         finally:
-            # Handle broken connection cleanup and replacement in a single lock acquisition
+            # Handle broken connection cleanup and replacement
             replacement_conn = None
             needs_replacement = False
+            final_validation_failed_conn = None  # Track separately from broken_conn
             
             if conn:
                 # Only return connection to pool if it's still valid
@@ -95,14 +95,28 @@ class AbletonConnectionPool:
                     logger.debug("Returned valid connection to pool")
                 else:
                     logger.warning("Connection failed final validation, not returning to pool")
-                    broken_conn = conn  # Mark for cleanup
+                    final_validation_failed_conn = conn  # Track separately to avoid overwriting broken_conn
                     needs_replacement = True
             elif broken_conn:
                 # Connection was marked as broken in except block
                 needs_replacement = True
             
+            # Explicitly disconnect all broken connections to prevent resource leaks
+            connections_to_disconnect = []
+            if broken_conn:
+                connections_to_disconnect.append(broken_conn)
+            if final_validation_failed_conn and final_validation_failed_conn != broken_conn:
+                connections_to_disconnect.append(final_validation_failed_conn)
+            
+            for conn_to_disconnect in connections_to_disconnect:
+                try:
+                    conn_to_disconnect.disconnect()
+                    logger.debug("Explicitly disconnected broken connection")
+                except Exception as e:
+                    logger.warning(f"Error disconnecting broken connection: {str(e)}")
+            
             # Handle broken connection cleanup and replacement with single lock
-            if broken_conn or needs_replacement:
+            if broken_conn or final_validation_failed_conn or needs_replacement:
                 # Try to create replacement connection first (outside of lock)
                 if needs_replacement:
                     try:
@@ -116,10 +130,10 @@ class AbletonConnectionPool:
                 
                 # Now handle cleanup and replacement in single lock acquisition
                 with self.lock:
-                    # Remove broken connection from all_connections if it exists
-                    if broken_conn:
+                    # Remove broken connections from all_connections if they exist
+                    for conn_to_remove in connections_to_disconnect:
                         try:
-                            self.all_connections.remove(broken_conn)
+                            self.all_connections.remove(conn_to_remove)
                             logger.debug("Removed broken connection from pool")
                         except ValueError:
                             logger.debug("Broken connection not found in all_connections list")
@@ -130,6 +144,9 @@ class AbletonConnectionPool:
                         logger.info("Created replacement connection for pool")
                         # Put replacement connection in available queue (inside the lock to prevent race condition)
                         self.available_connections.put(replacement_conn)
+                    elif needs_replacement:
+                        # If we needed a replacement but couldn't create one, log the pool state
+                        logger.warning(f"Pool size reduced due to failed replacement. Active connections: {len(self.all_connections)}")
     
     def _test_connection(self, conn: "AbletonConnection") -> bool:
         """Test if a connection is still valid"""
@@ -155,12 +172,12 @@ class AbletonConnectionPool:
             # Restore original timeout before returning
             conn.sock.settimeout(original_timeout)
             return True
-        except:
+        except Exception:
             # Restore original timeout in case of exception
             try:
                 if conn.sock is not None and original_timeout is not None:
                     conn.sock.settimeout(original_timeout)
-            except:
+            except Exception:
                 pass  # Ignore errors when trying to restore timeout
             return False
     
@@ -225,7 +242,7 @@ class AbletonConnection:
         if host != "localhost":
             logger.info(f"Detected WSL environment - using Windows host IP: {host}")
         else:
-            logger.info(f"Using standard localhost connection")
+            logger.info("Using standard localhost connection")
             
         return host, port
     
@@ -329,7 +346,7 @@ class AbletonConnection:
             
             # Send the command
             self.sock.sendall(json.dumps(command).encode('utf-8'))
-            logger.info(f"Command sent, waiting for response...")
+            logger.info("Command sent, waiting for response...")
             
             # For state-modifying commands, add a small delay to give Ableton time to process
             if is_modifying_command:
