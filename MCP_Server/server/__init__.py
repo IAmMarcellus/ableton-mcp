@@ -23,13 +23,10 @@ async def server_lifespan(server: FastMCP) -> AsyncIterator[Dict[str, Any]]:
     try:
         logger.info("AbletonMCP server starting up")
         
-        try:
-            # Initialize connection pool instead of single connection
-            pool = get_ableton_connection_pool()
-            logger.info(f"Successfully initialized connection pool with {len(pool.all_connections)} connections")
-        except Exception as e:
-            logger.warning(f"Could not initialize connection pool on startup: {str(e)}")
-            logger.warning("Make sure the Ableton Remote Script is running")
+        # Don't initialize connection pool during startup to avoid blocking
+        # The pool will be initialized lazily when first needed
+        logger.info("Connection pool will be initialized when first MCP tool is called")
+        logger.info("Make sure Ableton Live and the Remote Script are running before using MCP tools")
         
         yield {}
     finally:
