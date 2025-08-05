@@ -52,7 +52,7 @@ def routing_management(ctx: Context, action: str, track_index: int, params: Opti
                 result = ableton.send_command("set_send_level", {
                     "track_index": track_index,
                     "send_index": send_index,
-                    "level": level
+                    "value": level
                 })
                 return f"Set send {send_index} level to {level} for track {track_index}"
                 
