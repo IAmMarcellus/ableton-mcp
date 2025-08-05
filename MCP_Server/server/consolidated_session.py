@@ -23,31 +23,31 @@ def session_control(ctx: Context, action: str, params: Optional[Dict[str, Any]] 
     - stop_playback: Stop playing the Ableton session
     """
     try:
-        ableton = get_ableton_connection()
-        params = params or {}
-        
-        if action == "get_info":
-            result = ableton.send_command("get_session_info", {})
-            return json.dumps(result, indent=2)
+        with get_ableton_connection() as ableton:
+            params = params or {}
             
-        elif action == "set_tempo":
-            tempo = params.get("tempo")
-            if tempo is None:
-                return "Error: tempo parameter is required for set_tempo action"
-            result = ableton.send_command("set_tempo", {"tempo": tempo})
-            return f"Set tempo to {tempo} BPM"
-            
-        elif action == "start_playback":
-            result = ableton.send_command("start_playback")
-            return "Started playback"
-            
-        elif action == "stop_playback":
-            result = ableton.send_command("stop_playback")
-            return "Stopped playback"
-            
-        else:
-            return f"Error: Unknown action '{action}'. Available actions: get_info, set_tempo, start_playback, stop_playback"
-            
+            if action == "get_info":
+                result = ableton.send_command("get_session_info", {})
+                return json.dumps(result, indent=2)
+                
+            elif action == "set_tempo":
+                tempo = params.get("tempo")
+                if tempo is None:
+                    return "Error: tempo parameter is required for set_tempo action"
+                result = ableton.send_command("set_tempo", {"tempo": tempo})
+                return f"Set tempo to {tempo} BPM"
+                
+            elif action == "start_playback":
+                result = ableton.send_command("start_playback")
+                return "Started playback"
+                
+            elif action == "stop_playback":
+                result = ableton.send_command("stop_playback")
+                return "Stopped playback"
+                
+            else:
+                return f"Error: Unknown action '{action}'. Available actions: get_info, set_tempo, start_playback, stop_playback"
+                
     except Exception as e:
         logger.error(f"Error in session_control: {str(e)}")
-        return f"Error in session_control: {str(e)}"
+        return f"Error: {str(e)}"

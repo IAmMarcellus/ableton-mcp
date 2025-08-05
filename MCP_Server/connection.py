@@ -2,80 +2,231 @@ import socket
 import json
 import logging
 import platform
-import time
+import queue
+import threading
+from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 from .utils import get_ableton_connection_details
 
 logger = logging.getLogger(__name__)
 
-# Global connection instance for persistence
-_ableton_connection = None
-
 is_wsl = 'standard-wsl' in platform.uname().release.lower()
 
-def get_ableton_connection():
-    """Get or create a persistent Ableton connection"""
-    global _ableton_connection
+class AbletonConnectionPool:
+    """Manages a pool of connections to Ableton Live for concurrent access"""
     
-    if _ableton_connection is not None:
-        try:
-            # Test the connection with a simple ping
-            # We'll try to send an empty message, which should fail if the connection is dead
-            # but won't affect Ableton if it's alive
-            _ableton_connection.sock.settimeout(1.0)
-            _ableton_connection.sock.sendall(b'')
-            return _ableton_connection
-        except Exception as e:
-            logger.warning(f"Existing connection is no longer valid: {str(e)}")
-            try:
-                _ableton_connection.disconnect()
-            except:
-                pass
-            _ableton_connection = None
+    def __init__(self, pool_size: int = 4):
+        self.pool_size = pool_size
+        self.available_connections = queue.Queue()
+        self.all_connections = []
+        self.lock = threading.Lock()
+        self._initialize_pool()
     
-    # Connection doesn't exist or is invalid, create a new one
-    if _ableton_connection is None:
-        # Try to connect up to 3 times with a short delay between attempts
-        max_attempts = 3
-        for attempt in range(1, max_attempts + 1):
-            try:
-                logger.info(f"Connecting to Ableton (attempt {attempt}/{max_attempts})...")
-                # Auto-detect WSL environment and use appropriate connection method
-                logger.info(f"WSL environment detected: {is_wsl}")
-                _ableton_connection = AbletonConnection()
-                if _ableton_connection.connect():
-                    logger.info("Created new persistent connection to Ableton")
-                    
-                    # Validate connection with a simple command
-                    try:
-                        # Get session info as a test
-                        _ableton_connection.send_command("get_session_info")
-                        logger.info("Connection validated successfully")
-                        return _ableton_connection
-                    except Exception as e:
-                        logger.error(f"Connection validation failed: {str(e)}")
-                        _ableton_connection.disconnect()
-                        _ableton_connection = None
-                        # Continue to next attempt
-                else:
-                    _ableton_connection = None
-            except Exception as e:
-                logger.error(f"Connection attempt {attempt} failed: {str(e)}")
-                if _ableton_connection:
-                    _ableton_connection.disconnect()
-                    _ableton_connection = None
-            
-            # Wait before trying again, but only if we have more attempts left
-            if attempt < max_attempts:
-                time.sleep(1.0)
+    def _initialize_pool(self):
+        """Create initial pool of connections"""
+        logger.info(f"Initializing connection pool with {self.pool_size} connections")
         
-        # If we get here, all connection attempts failed
-        if _ableton_connection is None:
-            logger.error("Failed to connect to Ableton after multiple attempts")
-            raise Exception("Could not connect to Ableton. Make sure the Remote Script is running.")
+        for i in range(self.pool_size):
+            try:
+                conn = AbletonConnection()
+                if conn.connect():
+                    with self.lock:
+                        self.all_connections.append(conn)
+                    self.available_connections.put(conn)
+                    logger.info(f"Connection {i+1}/{self.pool_size} established")
+                else:
+                    logger.warning(f"Failed to establish connection {i+1}/{self.pool_size}")
+            except Exception as e:
+                logger.error(f"Error creating connection {i+1}: {str(e)}")
+        
+        with self.lock:
+            all_connections_count = len(self.all_connections)
+        
+        if all_connections_count == 0:
+            raise Exception("Failed to establish any connections to Ableton Live")
+        
+        logger.info(f"Connection pool initialized with {all_connections_count} connections")
     
-    return _ableton_connection
+    @contextmanager
+    def get_connection(self, timeout: float = 5.0):
+        """Get a connection from the pool with automatic return"""
+        conn = None
+        broken_conn = None  # Track broken connections separately
+        try:
+            conn = self.available_connections.get(timeout=timeout)
+            logger.debug("Acquired connection from pool")
+            
+            # Test connection is still valid
+            if not self._test_connection(conn):
+                logger.warning("Connection failed validation, attempting to reconnect")
+                if not conn.connect():
+                    raise Exception("Failed to reconnect invalid connection")
+            
+            yield conn
+            
+        except queue.Empty:
+            raise Exception(f"No available connections in pool (timeout after {timeout}s)")
+        except Exception as e:
+            logger.error(f"Error using pooled connection: {str(e)}")
+            # Try to reconnect the connection before returning it
+            if conn:
+                try:
+                    conn.disconnect()
+                    if not conn.connect():
+                        logger.warning("Failed to reconnect invalid connection, marking as unusable")
+                        broken_conn = conn  # Track broken connection for cleanup
+                        conn = None  # Don't return broken connection to pool
+                except Exception as reconnect_error:
+                    logger.error(f"Failed to reconnect connection: {str(reconnect_error)}")
+                    broken_conn = conn  # Track broken connection for cleanup
+                    conn = None  # Don't return broken connection to pool
+            raise
+        finally:
+            # Handle broken connection cleanup and replacement
+            replacement_conn = None
+            needs_replacement = False
+            final_validation_failed_conn = None  # Track separately from broken_conn
+            
+            if conn:
+                # Only return connection to pool if it's still valid
+                if self._test_connection(conn):
+                    self.available_connections.put(conn)
+                    logger.debug("Returned valid connection to pool")
+                else:
+                    logger.warning("Connection failed final validation, not returning to pool")
+                    final_validation_failed_conn = conn  # Track separately to avoid overwriting broken_conn
+                    needs_replacement = True
+            elif broken_conn:
+                # Connection was marked as broken in except block
+                needs_replacement = True
+            
+            # Explicitly disconnect all broken connections to prevent resource leaks
+            connections_to_disconnect = []
+            if broken_conn:
+                connections_to_disconnect.append(broken_conn)
+            if final_validation_failed_conn and final_validation_failed_conn != broken_conn:
+                connections_to_disconnect.append(final_validation_failed_conn)
+            
+            for conn_to_disconnect in connections_to_disconnect:
+                try:
+                    conn_to_disconnect.disconnect()
+                    logger.debug("Explicitly disconnected broken connection")
+                except Exception as e:
+                    logger.warning(f"Error disconnecting broken connection: {str(e)}")
+            
+            # Handle broken connection cleanup and replacement with single lock
+            if broken_conn or final_validation_failed_conn or needs_replacement:
+                # Try to create replacement connection first (outside of lock)
+                if needs_replacement:
+                    try:
+                        replacement_conn = AbletonConnection()
+                        if not replacement_conn.connect():
+                            replacement_conn = None
+                            logger.warning("Failed to create replacement connection")
+                    except Exception as e:
+                        replacement_conn = None
+                        logger.error(f"Error creating replacement connection: {str(e)}")
+                
+                # Now handle cleanup and replacement in single lock acquisition
+                with self.lock:
+                    # Remove broken connections from all_connections if they exist
+                    for conn_to_remove in connections_to_disconnect:
+                        try:
+                            self.all_connections.remove(conn_to_remove)
+                            logger.debug("Removed broken connection from pool")
+                        except ValueError:
+                            logger.debug("Broken connection not found in all_connections list")
+                    
+                    # Add replacement connection to all_connections if we created one
+                    if replacement_conn:
+                        self.all_connections.append(replacement_conn)
+                        logger.info("Created replacement connection for pool")
+                        # Put replacement connection in available queue (inside the lock to prevent race condition)
+                        self.available_connections.put(replacement_conn)
+                    elif needs_replacement:
+                        # If we needed a replacement but couldn't create one, log the pool state
+                        logger.warning(f"Pool size reduced due to failed replacement. Active connections: {len(self.all_connections)}")
+    
+    def _test_connection(self, conn: "AbletonConnection") -> bool:
+        """Test if a connection is still valid"""
+        original_timeout = None
+        try:
+            if conn.sock is None:
+                return False
+            
+            # Store original timeout to restore it later
+            original_timeout = conn.sock.gettimeout()
+            
+            # Use SO_ERROR to check for socket errors - more reliable than sending empty data
+            conn.sock.settimeout(0.1)
+            error = conn.sock.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR)
+            if error != 0:
+                # Restore original timeout before returning
+                conn.sock.settimeout(original_timeout)
+                return False
+            
+            # Additional check: try to get peer name to ensure connection is established
+            conn.sock.getpeername()
+            
+            # Restore original timeout before returning
+            conn.sock.settimeout(original_timeout)
+            return True
+        except Exception:
+            # Restore original timeout in case of exception
+            try:
+                if conn.sock is not None and original_timeout is not None:
+                    conn.sock.settimeout(original_timeout)
+            except Exception:
+                pass  # Ignore errors when trying to restore timeout
+            return False
+    
+    def close_all(self):
+        """Close all connections in the pool"""
+        logger.info("Closing all connections in pool")
+        with self.lock:
+            connections_to_close = self.all_connections.copy()
+        
+        for conn in connections_to_close:
+            try:
+                conn.disconnect()
+            except Exception as e:
+                logger.error(f"Error closing connection: {str(e)}")
+
+# Global connection pool instance
+_connection_pool: Optional[AbletonConnectionPool] = None
+_connection_pool_lock = threading.Lock()
+
+def get_ableton_connection_pool():
+    """Get or create the global connection pool"""
+    global _connection_pool
+    
+    # Use double-checked locking pattern to prevent race conditions
+    if _connection_pool is None:
+        with _connection_pool_lock:
+            # Check again after acquiring lock in case another thread created it
+            if _connection_pool is None:
+                _connection_pool = AbletonConnectionPool(pool_size=4)
+    
+    return _connection_pool
+
+def reset_connection_pool():
+    """Reset the global connection pool to None after proper cleanup"""
+    global _connection_pool
+    
+    with _connection_pool_lock:
+        if _connection_pool is not None:
+            try:
+                _connection_pool.close_all()
+            except Exception as e:
+                logger.error(f"Error closing connection pool during reset: {str(e)}")
+            finally:
+                _connection_pool = None
+            logger.info("Global connection pool has been reset")
+
+def get_ableton_connection():
+    """Get a connection context manager from the pool"""
+    return get_ableton_connection_pool().get_connection()
 
 @dataclass
 class AbletonConnection:
@@ -91,7 +242,7 @@ class AbletonConnection:
         if host != "localhost":
             logger.info(f"Detected WSL environment - using Windows host IP: {host}")
         else:
-            logger.info(f"Using standard localhost connection")
+            logger.info("Using standard localhost connection")
             
         return host, port
     
@@ -195,7 +346,7 @@ class AbletonConnection:
             
             # Send the command
             self.sock.sendall(json.dumps(command).encode('utf-8'))
-            logger.info(f"Command sent, waiting for response...")
+            logger.info("Command sent, waiting for response...")
             
             # For state-modifying commands, add a small delay to give Ableton time to process
             if is_modifying_command:

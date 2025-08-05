@@ -33,8 +33,8 @@ def eq_control(ctx: Context, action: str, track_index: int, device_index: int, p
     - set_band_musical: Set band parameters using musical units (params: {"band_index": int, "frequency": float (Hz), "gain": float (dB), "q"|"resonance": float, "filter_type"|"type": str})
     """
     try:
-        ableton = get_ableton_connection()
-        params = params or {}
+        with get_ableton_connection() as ableton:
+            params = params or {}
         
         # First, verify that this is an EQ Eight device for most actions
         if action != "get_available_presets":
@@ -336,8 +336,11 @@ def eq_control(ctx: Context, action: str, track_index: int, device_index: int, p
                     else:
                         continue
                     
+                    # Set the parameter value - require explicit value to avoid configuration errors
+                    if "value" not in param_config:
+                        results.append(f"Error: Missing 'value' field for parameter {param_config}")
+                        continue
                     value = param_config["value"]
-                    
                     result = ableton.send_command("set_device_parameter", {
                         "track_index": track_index,
                         "device_index": device_index,
@@ -345,12 +348,69 @@ def eq_control(ctx: Context, action: str, track_index: int, device_index: int, p
                         "value": value
                     })
                     
-                    results.append(f"{param_name}: {value}")
-                    
+                    if "parameter_name" in result:
+                        results.append(f"Set {result['parameter_name']} to {result['value']}")
+                    else:
+                        results.append(f"Failed to set {param_name}: {result.get('message', 'Unknown error')}")
+                        
                 except Exception as e:
-                    results.append(f"Failed to set {param_config}: {str(e)}")
+                    results.append(f"Error setting {param_config}: {str(e)}")
             
-            return f"Applied device preset '{preset_name}' ({preset['description']}): {', '.join(results)}"
+            return f"Applied device preset '{preset_name}': {'; '.join(results)}"
+            
+        elif action == "set_global":
+            scale = params.get("scale")
+            mode = params.get("mode")
+            oversampling = params.get("oversampling")
+            
+            results = []
+            
+            # Set scale if provided
+            if scale is not None:
+                normalized_scale = (scale - 0.5) / 1.5
+                normalized_scale = max(0.0, min(1.0, normalized_scale))
+                
+                result = ableton.send_command("set_device_parameter", {
+                    "track_index": track_index,
+                    "device_index": device_index,
+                    "parameter_name": "Scale",
+                    "value": normalized_scale
+                })
+                results.append(f"scale: {scale}")
+            
+            # Set mode if provided
+            if mode is not None:
+                mode_map = {"stereo": 0, "l/r": 1, "m/s": 2}
+                
+                if isinstance(mode, str):
+                    mode_lower = mode.lower()
+                    if mode_lower in mode_map:
+                        mode_value = mode_map[mode_lower] / 2.0
+                    else:
+                        return f"Error: Unknown mode '{mode}'. Available modes: {', '.join(mode_map.keys())}"
+                else:
+                    mode_value = mode / 2.0
+                
+                result = ableton.send_command("set_device_parameter", {
+                    "track_index": track_index,
+                    "device_index": device_index,
+                    "parameter_name": "Mode",
+                    "value": mode_value
+                })
+                results.append(f"mode: {mode}")
+            
+            # Set oversampling if provided
+            if oversampling is not None:
+                oversampling_value = 1.0 if oversampling else 0.0
+                result = ableton.send_command("set_device_parameter", {
+                    "track_index": track_index,
+                    "device_index": device_index,
+                    "parameter_name": "Oversampling",
+                    "value": oversampling_value
+                })
+                results.append(f"oversampling: {oversampling}")
+            
+            return f"Set global EQ parameters: {', '.join(results)}"
             
         elif action == "get_available_presets":
             eq_presets = EQ_PRESETS

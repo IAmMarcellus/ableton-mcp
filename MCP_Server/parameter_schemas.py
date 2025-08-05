@@ -777,22 +777,104 @@ EQ_PRESETS = {
 
 # Device presets for various effects
 DEVICE_PRESETS = {
-    "reverb": {
-        "room": {"size": 0.3, "decay": 1000, "diffusion": 0.6, "dry_wet": 0.3},
-        "hall": {"size": 0.7, "decay": 3000, "diffusion": 0.7, "dry_wet": 0.35},
-        "plate": {"size": 0.5, "decay": 1500, "diffusion": 0.8, "dry_wet": 0.4},
-        "ambient": {"size": 0.8, "decay": 6000, "diffusion": 0.5, "dry_wet": 0.5}
+    "reverb_room": {
+        "description": "Room reverb with moderate size and decay",
+        "parameters": [
+            {"name": "Size", "value": 0.3},
+            {"name": "Decay", "value": 1000},
+            {"name": "Diffusion", "value": 0.6},
+            {"name": "Dry/Wet", "value": 0.3}
+        ]
     },
-    "delay": {
-        "slap": {"time": 100, "feedback": 0.2, "dry_wet": 0.3},
-        "echo": {"time": 300, "feedback": 0.4, "dry_wet": 0.4},
-        "long": {"time": 500, "feedback": 0.6, "dry_wet": 0.35},
-        "ping_pong": {"time": 250, "feedback": 0.5, "dry_wet": 0.4}
+    "reverb_hall": {
+        "description": "Hall reverb with large size and long decay",
+        "parameters": [
+            {"name": "Size", "value": 0.7},
+            {"name": "Decay", "value": 3000},
+            {"name": "Diffusion", "value": 0.7},
+            {"name": "Dry/Wet", "value": 0.35}
+        ]
     },
-    "filter": {
-        "lowpass": {"cutoff": 1000, "resonance": 0.4, "dry_wet": 1.0},
-        "highpass": {"cutoff": 500, "resonance": 0.3, "dry_wet": 1.0},
-        "bandpass": {"cutoff": 800, "resonance": 0.7, "dry_wet": 1.0},
-        "notch": {"cutoff": 1200, "resonance": 0.8, "dry_wet": 1.0}
+    "reverb_plate": {
+        "description": "Plate reverb with classic metallic character",
+        "parameters": [
+            {"name": "Size", "value": 0.5},
+            {"name": "Decay", "value": 1500},
+            {"name": "Diffusion", "value": 0.8},
+            {"name": "Dry/Wet", "value": 0.4}
+        ]
+    },
+    "reverb_ambient": {
+        "description": "Ambient reverb with large size and very long decay",
+        "parameters": [
+            {"name": "Size", "value": 0.8},
+            {"name": "Decay", "value": 6000},
+            {"name": "Diffusion", "value": 0.5},
+            {"name": "Dry/Wet", "value": 0.5}
+        ]
+    },
+    "delay_slap": {
+        "description": "Short slap delay for rhythmic effect",
+        "parameters": [
+            {"name": "Time", "value": 100},
+            {"name": "Feedback", "value": 0.2},
+            {"name": "Dry/Wet", "value": 0.3}
+        ]
+    },
+    "delay_echo": {
+        "description": "Medium echo delay for atmospheric effect",
+        "parameters": [
+            {"name": "Time", "value": 300},
+            {"name": "Feedback", "value": 0.4},
+            {"name": "Dry/Wet", "value": 0.4}
+        ]
+    },
+    "delay_long": {
+        "description": "Long delay with high feedback for spacious effect",
+        "parameters": [
+            {"name": "Time", "value": 500},
+            {"name": "Feedback", "value": 0.6},
+            {"name": "Dry/Wet", "value": 0.35}
+        ]
+    },
+    "delay_ping_pong": {
+        "description": "Ping pong delay for stereo movement",
+        "parameters": [
+            {"name": "Time", "value": 250},
+            {"name": "Feedback", "value": 0.5},
+            {"name": "Dry/Wet", "value": 0.4}
+        ]
+    },
+    "filter_lowpass": {
+        "description": "Low pass filter for removing high frequencies",
+        "parameters": [
+            {"name": "Cutoff", "value": 1000},
+            {"name": "Resonance", "value": 0.4},
+            {"name": "Dry/Wet", "value": 1.0}
+        ]
+    },
+    "filter_highpass": {
+        "description": "High pass filter for removing low frequencies",
+        "parameters": [
+            {"name": "Cutoff", "value": 500},
+            {"name": "Resonance", "value": 0.3},
+            {"name": "Dry/Wet", "value": 1.0}
+        ]
+    },
+    "filter_bandpass": {
+        "description": "Band pass filter for isolating frequency range",
+        "parameters": [
+            {"name": "Cutoff", "value": 800},
+            {"name": "Resonance", "value": 0.7},
+            {"name": "Dry/Wet", "value": 1.0}
+        ]
+    },
+    "filter_notch": {
+        "description": "Notch filter for removing specific frequency",
+        "parameters": [
+            {"name": "Cutoff", "value": 1200},
+            {"name": "Resonance", "value": 0.8},
+            {"name": "Dry/Wet", "value": 1.0}
+        ]
     }
 }
