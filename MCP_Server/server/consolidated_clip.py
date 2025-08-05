@@ -32,11 +32,23 @@ def clip_management(ctx: Context, action: str, track_index: int, clip_index: int
             params = params or {}
             
             if action == "get_info":
-                result = ableton.send_command("get_clip_info", {
-                    "track_index": track_index,
-                    "clip_index": clip_index
+                # Get track info which includes clip information
+                result = ableton.send_command("get_track_info", {
+                    "track_index": track_index
                 })
-                return json.dumps(result, indent=2)
+                
+                # Extract specific clip information
+                clip_slots = result.get("clip_slots", [])
+                if clip_index < len(clip_slots):
+                    clip_info = {
+                        "track_index": track_index,
+                        "clip_index": clip_index,
+                        "track_name": result.get("name", ""),
+                        "clip_slot": clip_slots[clip_index]
+                    }
+                    return json.dumps(clip_info, indent=2)
+                else:
+                    return f"Error: Clip index {clip_index} is out of range for track {track_index}"
                 
             elif action == "create":
                 length = params.get("length", 4.0)  # Default to 4 bars
@@ -120,7 +132,7 @@ def clip_notes(ctx: Context, action: str, track_index: int, clip_index: int, par
             params = params or {}
             
             if action == "get_notes":
-                result = ableton.send_command("get_clip_notes", {
+                result = ableton.send_command("get_notes", {
                     "track_index": track_index,
                     "clip_index": clip_index
                 })
@@ -130,19 +142,25 @@ def clip_notes(ctx: Context, action: str, track_index: int, clip_index: int, par
                 notes = params.get("notes", [])
                 if not notes:
                     return "Error: notes parameter is required for add_notes action"
+                    
                 result = ableton.send_command("add_notes_to_clip", {
                     "track_index": track_index,
                     "clip_index": clip_index,
                     "notes": notes
                 })
-                return f"Added {len(notes)} notes to clip"
+                return f"Added {len(notes)} notes to clip at track {track_index}, slot {clip_index}"
                 
             elif action == "clear_notes":
-                result = ableton.send_command("clear_clip_notes", {
+                # Clear all notes by removing from time 0 to a very large time span
+                result = ableton.send_command("remove_notes_extended", {
                     "track_index": track_index,
-                    "clip_index": clip_index
+                    "clip_index": clip_index,
+                    "from_time": 0.0,
+                    "time_span": 1e9,  # Very large time span to cover entire clip
+                    "from_pitch": 0,
+                    "pitch_span": 128  # All MIDI pitches
                 })
-                return f"Cleared all notes from clip"
+                return f"Cleared all notes from clip at track {track_index}, slot {clip_index}"
                 
             else:
                 return f"Error: Unknown action '{action}'. Available actions: get_notes, add_notes, clear_notes"

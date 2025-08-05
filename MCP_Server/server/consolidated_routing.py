@@ -18,19 +18,29 @@ def routing_management(ctx: Context, action: str, track_index: int, params: Opti
     - params: Optional parameters for the action
     
     Actions:
-    - get_sends: Get send information for a track
+    - get_sends: Get send information for a track (uses get_track_info)
     - set_send: Set send level (requires params: {"send_index": int, "level": float})
     - get_routing_info: Get detailed routing information for a track
-    - set_input_routing: Set input routing (requires params: {"input_type": str, "input_sub_type": str})
-    - set_output_routing: Set output routing (requires params: {"output_type": str, "output_sub_type": str})
+    - get_input_routing: Get input routing for a track
+    - set_input_routing: Set input routing (requires params: {"input_type": str, "input_channel": int (optional)})
+    - set_sidechain: Set sidechain routing (requires params: {"device_index": int, "sidechain_track_index": int})
+    - get_sidechain: Get sidechain routing (requires params: {"device_index": int})
     """
     try:
         with get_ableton_connection() as ableton:
             params = params or {}
             
             if action == "get_sends":
-                result = ableton.send_command("get_send_info", {"track_index": track_index})
-                return json.dumps(result, indent=2)
+                # Use get_track_info which includes send information
+                result = ableton.send_command("get_track_info", {"track_index": track_index})
+                # Extract send information from track info
+                sends_info = {
+                    "track_index": track_index,
+                    "track_name": result.get("name", ""),
+                    "sends": result.get("sends", []),
+                    "num_sends": len(result.get("sends", []))
+                }
+                return json.dumps(sends_info, indent=2)
                 
             elif action == "set_send":
                 send_index = params.get("send_index")
@@ -47,35 +57,49 @@ def routing_management(ctx: Context, action: str, track_index: int, params: Opti
                 return f"Set send {send_index} level to {level} for track {track_index}"
                 
             elif action == "get_routing_info":
-                result = ableton.send_command("get_routing_info", {"track_index": track_index})
+                result = ableton.send_command("get_track_routing_info", {"track_index": track_index})
+                return json.dumps(result, indent=2)
+                
+            elif action == "get_input_routing":
+                result = ableton.send_command("get_track_input_routing", {"track_index": track_index})
                 return json.dumps(result, indent=2)
                 
             elif action == "set_input_routing":
                 input_type = params.get("input_type")
-                input_sub_type = params.get("input_sub_type")
+                input_channel = params.get("input_channel")
                 if input_type is None:
                     return "Error: input_type parameter is required for set_input_routing action"
-                result = ableton.send_command("set_input_routing", {
+                result = ableton.send_command("set_track_input_routing", {
                     "track_index": track_index,
                     "input_type": input_type,
-                    "input_sub_type": input_sub_type
+                    "input_channel": input_channel
                 })
                 return f"Set input routing for track {track_index} to {input_type}"
                 
-            elif action == "set_output_routing":
-                output_type = params.get("output_type")
-                output_sub_type = params.get("output_sub_type")
-                if output_type is None:
-                    return "Error: output_type parameter is required for set_output_routing action"
-                result = ableton.send_command("set_output_routing", {
+            elif action == "set_sidechain":
+                device_index = params.get("device_index")
+                sidechain_track_index = params.get("sidechain_track_index")
+                if device_index is None or sidechain_track_index is None:
+                    return "Error: device_index and sidechain_track_index parameters are required for set_sidechain action"
+                result = ableton.send_command("set_sidechain_routing", {
                     "track_index": track_index,
-                    "output_type": output_type,
-                    "output_sub_type": output_sub_type
+                    "device_index": device_index,
+                    "sidechain_track_index": sidechain_track_index
                 })
-                return f"Set output routing for track {track_index} to {output_type}"
+                return f"Set sidechain routing for device {device_index} on track {track_index} to use track {sidechain_track_index} as sidechain input"
+                
+            elif action == "get_sidechain":
+                device_index = params.get("device_index")
+                if device_index is None:
+                    return "Error: device_index parameter is required for get_sidechain action"
+                result = ableton.send_command("get_sidechain_routing", {
+                    "track_index": track_index,
+                    "device_index": device_index
+                })
+                return json.dumps(result, indent=2)
                 
             else:
-                return f"Error: Unknown action '{action}'. Available actions: get_sends, set_send, get_routing_info, set_input_routing, set_output_routing"
+                return f"Error: Unknown action '{action}'. Available actions: get_sends, set_send, get_routing_info, get_input_routing, set_input_routing, set_sidechain, get_sidechain"
                 
     except Exception as e:
         logger.error(f"Error in routing_management: {str(e)}")
