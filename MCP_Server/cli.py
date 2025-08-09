@@ -17,8 +17,6 @@ from .utils import is_ableton_running
 from .server import mcp, main as server_main
 
 # Configure logging
-logging.basicConfig(level=logging.INFO, 
-                    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger("AbletonMCP-CLI")
 
 def get_version() -> str:

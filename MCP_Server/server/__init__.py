@@ -9,8 +9,6 @@ import asyncio
 from ..connection import AbletonConnection, get_ableton_connection as _get_pooled_connection # noqa: F401
 
 # Configure logging
-logging.basicConfig(level=logging.INFO, 
-                    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger("AbletonMCPServer")
 
 def get_ableton_connection():
