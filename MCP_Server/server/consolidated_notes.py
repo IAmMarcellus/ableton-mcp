@@ -44,8 +44,12 @@ def notes_management(ctx: Context, action: str, track_index: int, clip_index: in
             
             # Fetch session time signature for bar<->beat conversion
             session = ableton.send_command("get_session_info", {})
-            num = session.get("signature_numerator", 4)
-            den = session.get("signature_denominator", 4)
+            if not isinstance(session, dict) or not session:
+                logger.warning("get_session_info returned empty or invalid data; defaulting to 4/4")
+                num, den = 4, 4
+            else:
+                num = session.get("signature_numerator", 4)
+                den = session.get("signature_denominator", 4)
             beats_per_bar = float(num) * (4.0 / float(den)) if den else float(num)
             if beats_per_bar <= 0:
                 logger.warning(f"Invalid time signature reported ({num}/{den}); defaulting beats_per_bar to 4.0")
