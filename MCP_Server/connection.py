@@ -251,7 +251,29 @@ class AbletonConnection:
     sock: socket.socket = None
     _host: str = None
     _port: int = 9877
-    
+    # Differentiated command timeouts (configurable via env)
+    timeout_non_modifying: float = 10.0
+    timeout_modifying: float = 15.0
+
+    def __post_init__(self):
+        # Allow overriding timeouts via environment variables
+        # ABLETON_MCP_CMD_TIMEOUT_NON_MODIFY: non state-changing commands (default 10.0)
+        # ABLETON_MCP_CMD_TIMEOUT_MODIFY: state-changing commands (default 15.0)
+        try:
+            env_non_mod = os.getenv("ABLETON_MCP_CMD_TIMEOUT_NON_MODIFY")
+            if env_non_mod is not None:
+                self.timeout_non_modifying = float(env_non_mod)
+        except Exception:
+            # Keep default on any parsing error
+            pass
+        try:
+            env_mod = os.getenv("ABLETON_MCP_CMD_TIMEOUT_MODIFY")
+            if env_mod is not None:
+                self.timeout_modifying = float(env_mod)
+        except Exception:
+            # Keep default on any parsing error
+            pass
+
     def _get_connection_details(self):
         """Get the appropriate host and port based on environment"""
         host, port = get_ableton_connection_details(self._port, is_wsl=is_wsl)
@@ -291,52 +313,69 @@ class AbletonConnection:
             finally:
                 self.sock = None
 
-    def receive_full_response(self, sock, buffer_size=8192):
+    def receive_full_response(self, sock, buffer_size=8192, timeout: Optional[float] = None):
         """Receive the complete response, potentially in multiple chunks"""
         chunks = []
-        sock.settimeout(8.0)  # Standardized socket timeout (8 seconds)
-        
+        previous_timeout: Optional[float] = None
         try:
-            while True:
+            if timeout is not None:
                 try:
-                    chunk = sock.recv(buffer_size)
-                    if not chunk:
-                        if not chunks:
-                            raise Exception("Connection closed before receiving any data")
-                        break
-                    
-                    chunks.append(chunk)
-                    
-                    # Check if we've received a complete JSON object
-                    try:
-                        data = b''.join(chunks)
-                        json.loads(data.decode('utf-8'))
-                        logger.info(f"Received complete response ({len(data)} bytes)")
-                        return data
-                    except json.JSONDecodeError:
-                        # Incomplete JSON, continue receiving
-                        continue
-                except socket.timeout:
-                    logger.warning("Socket timeout during chunked receive")
-                    break
-                except (ConnectionError, BrokenPipeError, ConnectionResetError) as e:
-                    logger.error(f"Socket connection error during receive: {str(e)}")
-                    raise
-        except Exception as e:
-            logger.error(f"Error during receive: {str(e)}")
-            raise
+                    previous_timeout = sock.gettimeout()
+                except Exception:
+                    previous_timeout = None
+                try:
+                    sock.settimeout(timeout)
+                except Exception:
+                    pass
             
-        # If we get here, we either timed out or broke out of the loop
-        if chunks:
-            data = b''.join(chunks)
-            logger.info(f"Returning data after receive completion ({len(data)} bytes)")
             try:
-                json.loads(data.decode('utf-8'))
-                return data
-            except json.JSONDecodeError:
-                raise Exception("Incomplete JSON response received")
-        else:
-            raise Exception("No data received")
+                while True:
+                    try:
+                        chunk = sock.recv(buffer_size)
+                        if not chunk:
+                            if not chunks:
+                                raise Exception("Connection closed before receiving any data")
+                            break
+                        
+                        chunks.append(chunk)
+                        
+                        # Check if we've received a complete JSON object
+                        try:
+                            data = b''.join(chunks)
+                            json.loads(data.decode('utf-8'))
+                            logger.info(f"Received complete response ({len(data)} bytes)")
+                            return data
+                        except json.JSONDecodeError:
+                            # Incomplete JSON, continue receiving
+                            continue
+                    except socket.timeout:
+                        logger.warning("Socket timeout during chunked receive")
+                        break
+                    except (ConnectionError, BrokenPipeError, ConnectionResetError) as e:
+                        logger.error(f"Socket connection error during receive: {str(e)}")
+                        raise
+            except Exception as e:
+                logger.error(f"Error during receive: {str(e)}")
+                raise
+            
+            # If we get here, we either timed out or broke out of the loop
+            if chunks:
+                data = b''.join(chunks)
+                logger.info(f"Returning data after receive completion ({len(data)} bytes)")
+                try:
+                    json.loads(data.decode('utf-8'))
+                    return data
+                except json.JSONDecodeError:
+                    raise Exception("Incomplete JSON response received")
+            else:
+                raise Exception("No data received")
+        finally:
+            # Restore previous timeout if we changed it
+            if timeout is not None and previous_timeout is not None:
+                try:
+                    sock.settimeout(previous_timeout)
+                except Exception:
+                    pass
 
     def send_command(self, command_type: str, params: Dict[str, Any] = None) -> Dict[str, Any]:
         """Send a command to Ableton and return the response"""
@@ -359,6 +398,9 @@ class AbletonConnection:
             "set_send_level", "set_track_volume"
         ]
         
+        # Determine appropriate timeout for this command
+        command_timeout: float = self.timeout_modifying if is_modifying_command else self.timeout_non_modifying
+        
         try:
             logger.info(f"Sending command: {command_type} with params: {params}")
             
@@ -371,11 +413,11 @@ class AbletonConnection:
                 import time
                 time.sleep(0.1)  # 100ms delay
             
-            # Standardize socket timeout for command responses
-            self.sock.settimeout(8.0)
+            # Set socket timeout for command response based on command type
+            self.sock.settimeout(command_timeout)
             
             # Receive the response
-            response_data = self.receive_full_response(self.sock)
+            response_data = self.receive_full_response(self.sock, timeout=command_timeout)
             logger.info(f"Received {len(response_data)} bytes of data")
             
             # Parse the response

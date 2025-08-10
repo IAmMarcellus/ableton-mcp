@@ -66,6 +66,18 @@ def parse_args(args: Optional[List[str]] = None) -> argparse.Namespace:
         default=None,
         help="Seconds to wait for a connection from the pool (overrides ABLETON_MCP_POOL_TIMEOUT). Default 5.0."
     )
+    server_parser.add_argument(
+        "--cmd-timeout-non-modify",
+        type=float,
+        default=None,
+        help="Timeout in seconds for non state-modifying commands (overrides ABLETON_MCP_CMD_TIMEOUT_NON_MODIFY). Default 10.0."
+    )
+    server_parser.add_argument(
+        "--cmd-timeout-modify",
+        type=float,
+        default=None,
+        help="Timeout in seconds for state-modifying commands (overrides ABLETON_MCP_CMD_TIMEOUT_MODIFY). Default 15.0."
+    )
     
     # Info command
     info_parser = subparsers.add_parser("info", help="Show information about the MCP server")
@@ -418,6 +430,10 @@ def main() -> None:
             os.environ["ABLETON_MCP_POOL_SIZE"] = str(args.pool_size)
         if args.pool_timeout is not None:
             os.environ["ABLETON_MCP_POOL_TIMEOUT"] = str(args.pool_timeout)
+        if getattr(args, "cmd_timeout_non_modify", None) is not None:
+            os.environ["ABLETON_MCP_CMD_TIMEOUT_NON_MODIFY"] = str(args.cmd_timeout_non_modify)
+        if getattr(args, "cmd_timeout_modify", None) is not None:
+            os.environ["ABLETON_MCP_CMD_TIMEOUT_MODIFY"] = str(args.cmd_timeout_modify)
         
         # Run the server
         server_main()
