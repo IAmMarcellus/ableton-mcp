@@ -1,7 +1,7 @@
 # Consolidated notes functionality for AbletonMCP
 import json
 import logging
-from typing import Dict, Any, Optional, List
+from typing import Dict, Any, Optional
 from mcp.server.fastmcp import Context
 from . import mcp, get_ableton_connection
 
@@ -28,8 +28,8 @@ def notes_management(ctx: Context, action: str, track_index: int, clip_index: in
     Note format for add_notes and replace_notes:
     Each note should be a dict with: {"pitch": int, "start": float, "length": float, "velocity": int}
     - pitch: MIDI note number (0-127)
-    - start: Start time in beats (converted to "time" for Remote Script)
-    - length: Note length in beats (converted to "duration" for Remote Script)
+    - start: Start time in bars (server converts to beats for Remote Script)
+    - length: Note length in bars (server converts to beats for Remote Script)
     - velocity: Note velocity (0-127)
     
     For remove_notes, optional parameters:
@@ -42,12 +42,29 @@ def notes_management(ctx: Context, action: str, track_index: int, clip_index: in
         with get_ableton_connection() as ableton:
             params = params or {}
             
+            # Fetch session time signature for bar<->beat conversion
+            session = ableton.send_command("get_session_info", {})
+            num = session.get("signature_numerator", 4)
+            den = session.get("signature_denominator", 4)
+            beats_per_bar = float(num) * (4.0 / float(den)) if den else float(num)
+
             if action == "get_notes":
-                result = ableton.send_command("get_clip_notes", {
+                result = ableton.send_command("get_notes", {
                     "track_index": track_index,
                     "clip_index": clip_index
                 })
-                return json.dumps(result, indent=2)
+                # Convert note times from beats -> bars for the response
+                notes = result.get("notes", [])
+                converted = []
+                for n in notes:
+                    converted.append({
+                        "pitch": n.get("pitch"),
+                        "start": float(n.get("time", 0.0)) / beats_per_bar,
+                        "length": float(n.get("duration", 0.0)) / beats_per_bar,
+                        "velocity": n.get("velocity"),
+                        "mute": n.get("mute", False)
+                    })
+                return json.dumps({"notes": converted}, indent=2)
                 
             elif action == "add_notes":
                 notes = params.get("notes", [])
@@ -66,11 +83,11 @@ def notes_management(ctx: Context, action: str, track_index: int, clip_index: in
                     if note["length"] <= 0:
                         return f"Error: Note {i} length must be positive"
                     
-                    # Convert field names for Remote Script compatibility
+                    # Convert from bars -> beats for Remote Script compatibility
                     converted_note = {
                         "pitch": note["pitch"],
-                        "time": note["start"],  # start -> time
-                        "duration": note["length"],  # length -> duration
+                        "time": float(note["start"]) * beats_per_bar,  # start (bars) -> time (beats)
+                        "duration": float(note["length"]) * beats_per_bar,  # length (bars) -> duration (beats)
                         "velocity": note["velocity"]
                     }
                     if "mute" in note:
@@ -86,25 +103,31 @@ def notes_management(ctx: Context, action: str, track_index: int, clip_index: in
                 
             elif action == "remove_notes":
                 # Get optional parameters for note removal
-                from_time = params.get("from_time", 0.0)
-                time_span = params.get("time_span", 1e9)  # Large number to cover entire clip by default
+                from_time_bars = params.get("from_time", 0.0)
+                time_span_bars = params.get("time_span", 1e9)  # Large number to cover entire clip by default
                 from_pitch = params.get("from_pitch", 0)
                 pitch_span = params.get("pitch_span", 128)  # Cover all MIDI pitches by default
                 
                 result = ableton.send_command("remove_notes_extended", {
                     "track_index": track_index,
                     "clip_index": clip_index,
-                    "from_time": from_time,
-                    "time_span": time_span,
+                    # Convert bars -> beats for the removal range
+                    "from_time": float(from_time_bars) * beats_per_bar,
+                    "time_span": float(time_span_bars) * beats_per_bar,
                     "from_pitch": from_pitch,
                     "pitch_span": pitch_span
                 })
-                return f"Removed notes from clip at track {track_index}, slot {clip_index} (time: {from_time}-{from_time + time_span}, pitch: {from_pitch}-{from_pitch + pitch_span})"
+                return f"Removed notes from clip at track {track_index}, slot {clip_index} (time bars: {from_time_bars}-{from_time_bars + time_span_bars}, pitch: {from_pitch}-{from_pitch + pitch_span})"
                 
             elif action == "clear_notes":
-                result = ableton.send_command("clear_clip_notes", {
+                # Implement clear by removing across full time/pitch range
+                ableton.send_command("remove_notes_extended", {
                     "track_index": track_index,
-                    "clip_index": clip_index
+                    "clip_index": clip_index,
+                    "from_time": 0.0,
+                    "time_span": 1e9,  # effectively entire clip
+                    "from_pitch": 0,
+                    "pitch_span": 128
                 })
                 return f"Cleared all notes from clip at track {track_index}, slot {clip_index}"
                 
@@ -123,21 +146,25 @@ def notes_management(ctx: Context, action: str, track_index: int, clip_index: in
                     if note["length"] <= 0:
                         return f"Error: Note {i} length must be positive"
                     
-                    # Convert field names for Remote Script compatibility
+                    # Convert from bars -> beats for Remote Script compatibility
                     converted_note = {
                         "pitch": note["pitch"],
-                        "time": note["start"],  # start -> time
-                        "duration": note["length"],  # length -> duration
+                        "time": float(note["start"]) * beats_per_bar,  # start (bars) -> time (beats)
+                        "duration": float(note["length"]) * beats_per_bar,  # length (bars) -> duration (beats)
                         "velocity": note["velocity"]
                     }
                     if "mute" in note:
                         converted_note["mute"] = note["mute"]
                     converted_notes.append(converted_note)
 
-                # First clear existing notes, then add new ones
-                ableton.send_command("clear_clip_notes", {
+                # First clear existing notes (via remove_notes_extended), then add new ones
+                ableton.send_command("remove_notes_extended", {
                     "track_index": track_index,
-                    "clip_index": clip_index
+                    "clip_index": clip_index,
+                    "from_time": 0.0,
+                    "time_span": 1e9,
+                    "from_pitch": 0,
+                    "pitch_span": 128
                 })
                 
                 if converted_notes:  # Only add notes if there are any

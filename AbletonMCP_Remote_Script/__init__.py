@@ -267,7 +267,7 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                 response["result"] = self._get_notes_from_clip(track_index, clip_index)
             # Commands that modify Live's state should be scheduled on the main thread
             elif command_type in ["create_midi_track", "create_audio_track", "set_track_name", 
-                                 "create_clip", "add_notes_to_clip", "remove_notes_extended", "set_clip_name", "fire_clip", "stop_clip",
+                                 "create_clip", "add_notes_to_clip", "remove_notes_extended", "set_clip_name", "set_clip_length", "set_clip_loop", "fire_clip", "stop_clip",
                                  "load_audio_sample", "load_simpler_with_sample", "arm_track", "start_recording", "stop_recording",
                                  "set_tempo", "fire_clip", "stop_clip",
                                  "start_playback", "stop_playback", "load_browser_item", "create_return_track", "set_send_level", "set_track_volume",
@@ -316,6 +316,16 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                             clip_index = params.get("clip_index", 0)
                             name = params.get("name", "")
                             result = self._set_clip_name(track_index, clip_index, name)
+                        elif command_type == "set_clip_length":
+                            track_index = params.get("track_index", 0)
+                            clip_index = params.get("clip_index", 0)
+                            length = params.get("length", 4.0)
+                            result = self._set_clip_length(track_index, clip_index, length)
+                        elif command_type == "set_clip_loop":
+                            track_index = params.get("track_index", 0)
+                            clip_index = params.get("clip_index", 0)
+                            loop = params.get("loop", True)
+                            result = self._set_clip_loop(track_index, clip_index, loop)
                         elif command_type == "load_audio_sample":
                             track_index = params.get("track_index", 0)
                             clip_index = params.get("clip_index", 0)

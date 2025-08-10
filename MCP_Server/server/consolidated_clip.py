@@ -51,13 +51,20 @@ def clip_management(ctx: Context, action: str, track_index: int, clip_index: int
                     return f"Error: Clip index {clip_index} is out of range for track {track_index}"
                 
             elif action == "create":
-                length = params.get("length", 4.0)  # Default to 4 bars
+                # Treat incoming length as BARS; convert to BEATS for Live
+                length_bars = params.get("length", 4.0)  # Default to 4 bars
+                session = ableton.send_command("get_session_info", {})
+                num = session.get("signature_numerator", 4)
+                den = session.get("signature_denominator", 4)
+                beats_per_bar = float(num) * (4.0 / float(den)) if den else float(num)
+                length_beats = float(length_bars) * beats_per_bar
+
                 result = ableton.send_command("create_clip", {
                     "track_index": track_index,
                     "clip_index": clip_index,
-                    "length": length
+                    "length": length_beats
                 })
-                return f"Created clip at track {track_index}, slot {clip_index} with length {length}"
+                return f"Created clip at track {track_index}, slot {clip_index} with length {length_bars} bars"
                 
             elif action == "fire":
                 result = ableton.send_command("fire_clip", {
@@ -85,15 +92,22 @@ def clip_management(ctx: Context, action: str, track_index: int, clip_index: int
                 return f"Set clip name to '{name}'"
                 
             elif action == "set_length":
-                length = params.get("length")
-                if length is None:
+                length_bars = params.get("length")
+                if length_bars is None:
                     return "Error: length parameter is required for set_length action"
+                # Convert bars -> beats using session time signature
+                session = ableton.send_command("get_session_info", {})
+                num = session.get("signature_numerator", 4)
+                den = session.get("signature_denominator", 4)
+                beats_per_bar = float(num) * (4.0 / float(den)) if den else float(num)
+                length_beats = float(length_bars) * beats_per_bar
+
                 result = ableton.send_command("set_clip_length", {
                     "track_index": track_index,
                     "clip_index": clip_index,
-                    "length": length
+                    "length": length_beats
                 })
-                return f"Set clip length to {length}"
+                return f"Set clip length to {length_bars} bars"
                 
             elif action == "set_loop":
                 loop = params.get("loop")

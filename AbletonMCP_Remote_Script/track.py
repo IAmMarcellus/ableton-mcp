@@ -439,6 +439,52 @@ class TrackMixin:
         except Exception as e:
             self.log_message("Error setting clip name: " + str(e))
             raise
+
+    def _set_clip_length(self, track_index, clip_index, length):
+        """Set the length (in beats) of a MIDI clip by adjusting markers.
+        Also updates loop_end if looping is enabled.
+        """
+        try:
+            track = get_track_by_index(self._song, track_index)
+            if clip_index < 0 or clip_index >= len(track.clip_slots):
+                raise IndexError("Clip index out of range")
+            clip_slot = track.clip_slots[clip_index]
+            if not clip_slot.has_clip:
+                raise Exception("No clip in slot")
+            clip = clip_slot.clip
+            if not clip.is_midi_clip:
+                raise Exception("Clip is not a MIDI clip")
+
+            # Set end marker; this effectively changes clip length
+            clip.end_marker = float(length)
+            # Keep loop_end aligned if currently looping
+            try:
+                if clip.looping:
+                    clip.loop_end = float(length)
+            except Exception:
+                pass
+
+            return {"length": clip.length, "end_marker": clip.end_marker, "loop_end": getattr(clip, 'loop_end', clip.end_marker)}
+        except Exception as e:
+            self.log_message("Error setting clip length: " + str(e))
+            raise
+
+    def _set_clip_loop(self, track_index, clip_index, loop):
+        """Enable or disable clip looping."""
+        try:
+            track = get_track_by_index(self._song, track_index)
+            if clip_index < 0 or clip_index >= len(track.clip_slots):
+                raise IndexError("Clip index out of range")
+            clip_slot = track.clip_slots[clip_index]
+            if not clip_slot.has_clip:
+                raise Exception("No clip in slot")
+            clip = clip_slot.clip
+
+            clip.looping = bool(loop)
+            return {"loop": clip.looping}
+        except Exception as e:
+            self.log_message("Error setting clip loop state: " + str(e))
+            raise
     
     def _fire_clip(self, track_index, clip_index):
         """Fire a clip"""
