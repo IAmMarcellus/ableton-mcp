@@ -377,6 +377,7 @@ class AbletonConnection:
         Uses select() to avoid blocking recv and enforces a hard max_total_seconds timeout.
         """
         chunks = []
+        original_timeout = sock.gettimeout()
         sock.settimeout(2.0)  # Short per-op timeout; we enforce total deadline below
         start = time.monotonic()
         try:
@@ -409,21 +410,27 @@ class AbletonConnection:
                 except (ConnectionError, BrokenPipeError, ConnectionResetError) as e:
                     logger.error(f"Socket connection error during receive: {str(e)}")
                     raise
+            # If we get here, loop ended (e.g., remote closed). Validate JSON if any
+            if chunks:
+                data = b"".join(chunks)
+                logger.info(f"Returning data after receive completion ({len(data)} bytes)")
+                try:
+                    json.loads(data.decode("utf-8"))
+                    return data
+                except json.JSONDecodeError:
+                    raise Exception("Incomplete JSON response received")
+            else:
+                raise Exception("No data received")
         except Exception as e:
             logger.error(f"Error during receive: {str(e)}")
             raise
-        # If we get here, loop ended (e.g., remote closed). Validate JSON if any
-        if chunks:
-            data = b"".join(chunks)
-            logger.info(f"Returning data after receive completion ({len(data)} bytes)")
+        finally:
             try:
-                json.loads(data.decode("utf-8"))
-                return data
-            except json.JSONDecodeError:
-                raise Exception("Incomplete JSON response received")
-        else:
-            raise Exception("No data received")
-
+                if original_timeout is not None:
+                    sock.settimeout(original_timeout)
+            except Exception:
+                pass
+        
     def send_command(self, command_type: str, params: Dict[str, Any] = None, max_total_seconds: float = 30.0) -> Dict[str, Any]:
         """Send a command to Ableton and return the response"""
         if not self.sock and not self.connect():
@@ -448,6 +455,9 @@ class AbletonConnection:
         try:
             logger.info(f"Sending command: {command_type} with params: {params}")
             
+            # Ensure timeout applies to both send and receive phases
+            self.sock.settimeout(8.0)
+            
             # Send the command
             self.sock.sendall(json.dumps(command).encode('utf-8'))
             logger.info("Command sent, waiting for response...")
@@ -455,9 +465,6 @@ class AbletonConnection:
             # For state-modifying commands, add a small delay to give Ableton time to process
             if is_modifying_command:
                 time.sleep(0.1)  # 100ms delay
-            
-            # Standardize socket timeout for command responses
-            self.sock.settimeout(8.0)
             
             # Receive the response
             response_data = self.receive_full_response(self.sock, max_total_seconds=max_total_seconds)
