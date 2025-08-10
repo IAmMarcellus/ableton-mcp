@@ -11,6 +11,9 @@ class SessionMixin:
             result = {
                 "name": self._song.name,
                 "tempo": self._song.tempo,
+                # Time signature information to support timing conversions
+                "signature_numerator": getattr(self._song, "signature_numerator", 4),
+                "signature_denominator": getattr(self._song, "signature_denominator", 4),
                 "is_playing": self._song.is_playing,
                 "current_song_time": self._song.current_song_time,
                 "loop_start": self._song.loop_start,
