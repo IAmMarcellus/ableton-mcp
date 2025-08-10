@@ -47,6 +47,9 @@ def notes_management(ctx: Context, action: str, track_index: int, clip_index: in
             num = session.get("signature_numerator", 4)
             den = session.get("signature_denominator", 4)
             beats_per_bar = float(num) * (4.0 / float(den)) if den else float(num)
+            if beats_per_bar <= 0:
+                logger.warning(f"Invalid time signature reported ({num}/{den}); defaulting beats_per_bar to 4.0")
+                beats_per_bar = 4.0
 
             if action == "get_notes":
                 result = ableton.send_command("get_notes", {
@@ -178,7 +181,7 @@ def notes_management(ctx: Context, action: str, track_index: int, clip_index: in
                 
             else:
                 return f"Error: Unknown action '{action}'. Available actions: get_notes, add_notes, remove_notes, clear_notes, replace_notes"
-                
+            
     except Exception as e:
         logger.error(f"Error in notes_management: {str(e)}")
         return f"Error: {str(e)}"
