@@ -60,13 +60,15 @@ class AbletonConnectionPool:
         """
         conn = None
         broken_conn = None  # Track broken connections separately
+        tracked_conn_id: Optional[int] = None
         try:
             conn = self.available_connections.get(timeout=timeout)
             logger.debug("Acquired connection from pool")
             # Track request usage
             if request_id:
+                tracked_conn_id = id(conn)
                 with self.lock:
-                    self.active_requests[id(conn)] = {
+                    self.active_requests[tracked_conn_id] = {
                         "request_id": request_id,
                         "start_time": time.time(),
                     }
@@ -101,9 +103,9 @@ class AbletonConnectionPool:
             raise
         finally:
             # Clear request tracking
-            if conn and id(conn) in self.active_requests:
+            if tracked_conn_id is not None:
                 with self.lock:
-                    self.active_requests.pop(id(conn), None)
+                    self.active_requests.pop(tracked_conn_id, None)
             # Handle broken connection cleanup and replacement
             replacement_conn = None
             needs_replacement = False
@@ -168,7 +170,7 @@ class AbletonConnectionPool:
                     elif needs_replacement:
                         # If we needed a replacement but couldn't create one, log the pool state
                         logger.warning(f"Pool size reduced due to failed replacement. Active connections: {len(self.all_connections)}")
-
+    
     def _replace_broken_connection(self, broken_conn: "AbletonConnection") -> None:
         """Remove a broken connection and attempt to replace it with a fresh one."""
         try:
