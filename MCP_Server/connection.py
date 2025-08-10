@@ -4,6 +4,7 @@ import logging
 import platform
 import queue
 import threading
+import os
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Dict, Any, Optional
@@ -66,7 +67,10 @@ class AbletonConnectionPool:
             yield conn
             
         except queue.Empty:
-            raise Exception(f"No available connections in pool (timeout after {timeout}s)")
+            raise Exception(
+                f"No available connections in pool (timeout after {timeout}s). "
+                f"Consider increasing the pool size via ABLETON_MCP_POOL_SIZE or reducing contention by making calls asynchronous."
+            )
         except Exception as e:
             logger.error(f"Error using pooled connection: {str(e)}")
             # Try to reconnect the connection before returning it
@@ -206,7 +210,13 @@ def get_ableton_connection_pool():
         with _connection_pool_lock:
             # Check again after acquiring lock in case another thread created it
             if _connection_pool is None:
-                _connection_pool = AbletonConnectionPool(pool_size=4)
+                # Allow pool size to be configured via environment variable
+                # Default remains 4 if not specified
+                try:
+                    configured_size = int(os.getenv("ABLETON_MCP_POOL_SIZE", "4"))
+                except ValueError:
+                    configured_size = 4
+                _connection_pool = AbletonConnectionPool(pool_size=configured_size)
     
     return _connection_pool
 
@@ -225,8 +235,16 @@ def reset_connection_pool():
             logger.info("Global connection pool has been reset")
 
 def get_ableton_connection():
-    """Get a connection context manager from the pool"""
-    return get_ableton_connection_pool().get_connection()
+    """Get a connection context manager from the pool
+    Timeout can be configured with ABLETON_MCP_POOL_TIMEOUT (seconds, float). Default 5.0s.
+    """
+    # Read timeout from env, fallback to default
+    timeout_env = os.getenv("ABLETON_MCP_POOL_TIMEOUT", "5.0")
+    try:
+        timeout = float(timeout_env)
+    except ValueError:
+        timeout = 5.0
+    return get_ableton_connection_pool().get_connection(timeout=timeout)
 
 @dataclass
 class AbletonConnection:
@@ -276,7 +294,7 @@ class AbletonConnection:
     def receive_full_response(self, sock, buffer_size=8192):
         """Receive the complete response, potentially in multiple chunks"""
         chunks = []
-        sock.settimeout(15.0)  # Increased timeout for operations that might take longer
+        sock.settimeout(8.0)  # Standardized socket timeout (8 seconds)
         
         try:
             while True:
@@ -353,9 +371,8 @@ class AbletonConnection:
                 import time
                 time.sleep(0.1)  # 100ms delay
             
-            # Set timeout based on command type
-            timeout = 15.0 if is_modifying_command else 10.0
-            self.sock.settimeout(timeout)
+            # Standardize socket timeout for command responses
+            self.sock.settimeout(8.0)
             
             # Receive the response
             response_data = self.receive_full_response(self.sock)

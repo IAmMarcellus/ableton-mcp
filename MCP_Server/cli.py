@@ -17,8 +17,6 @@ from .utils import is_ableton_running
 from .server import mcp, main as server_main
 
 # Configure logging
-logging.basicConfig(level=logging.INFO, 
-                    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger("AbletonMCP-CLI")
 
 def get_version() -> str:
@@ -55,6 +53,18 @@ def parse_args(args: Optional[List[str]] = None) -> argparse.Namespace:
         "--debug", 
         action="store_true", 
         help="Enable debug logging"
+    )
+    server_parser.add_argument(
+        "--pool-size",
+        type=int,
+        default=None,
+        help="Connection pool size (overrides ABLETON_MCP_POOL_SIZE). Default 4."
+    )
+    server_parser.add_argument(
+        "--pool-timeout",
+        type=float,
+        default=None,
+        help="Seconds to wait for a connection from the pool (overrides ABLETON_MCP_POOL_TIMEOUT). Default 5.0."
     )
     
     # Info command
@@ -403,6 +413,11 @@ def main() -> None:
         # Set environment variables for the server
         os.environ["MCP_HOST"] = args.host
         os.environ["MCP_PORT"] = str(args.port)
+        # Optional tuning for connection pool
+        if args.pool_size is not None:
+            os.environ["ABLETON_MCP_POOL_SIZE"] = str(args.pool_size)
+        if args.pool_timeout is not None:
+            os.environ["ABLETON_MCP_POOL_TIMEOUT"] = str(args.pool_timeout)
         
         # Run the server
         server_main()
