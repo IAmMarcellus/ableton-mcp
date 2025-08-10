@@ -294,7 +294,7 @@ class AbletonConnection:
     def receive_full_response(self, sock, buffer_size=8192):
         """Receive the complete response, potentially in multiple chunks"""
         chunks = []
-        sock.settimeout(15.0)  # Increased timeout for operations that might take longer
+        sock.settimeout(8.0)  # Standardized socket timeout (8 seconds)
         
         try:
             while True:
@@ -371,9 +371,8 @@ class AbletonConnection:
                 import time
                 time.sleep(0.1)  # 100ms delay
             
-            # Set timeout based on command type
-            timeout = 15.0 if is_modifying_command else 10.0
-            self.sock.settimeout(timeout)
+            # Standardize socket timeout for command responses
+            self.sock.settimeout(8.0)
             
             # Receive the response
             response_data = self.receive_full_response(self.sock)
