@@ -1,9 +1,7 @@
 # AbletonMCP Server Package
-from mcp.server.fastmcp import FastMCP
+from fastmcp import FastMCP
 import logging
-from contextlib import asynccontextmanager
-from typing import AsyncIterator, Dict, Any
-import asyncio
+import atexit
 
 # Import our modules
 from ..connection import AbletonConnection, get_ableton_connection as _get_pooled_connection # noqa: F401
@@ -15,32 +13,25 @@ def get_ableton_connection():
     """Get a connection context manager from the pool for use in tools"""
     return _get_pooled_connection()
 
-@asynccontextmanager
-async def server_lifespan(server: FastMCP) -> AsyncIterator[Dict[str, Any]]:
-    """Manage server startup and shutdown lifecycle"""
+def cleanup_server():
+    """Clean up server resources on shutdown"""
     try:
-        logger.info("AbletonMCP server starting up")
-        
-        # Don't initialize connection pool during startup to avoid blocking
-        # The pool will be initialized lazily when first needed
-        logger.info("Connection pool will be initialized when first MCP tool is called")
-        logger.info("Make sure Ableton Live and the Remote Script are running before using MCP tools")
-        
-        yield {}
-    finally:
         # Import here to access the global pool variable and reset function
         from ..connection import _connection_pool, reset_connection_pool
         if _connection_pool:
             logger.info("Closing connection pool on shutdown")
-            # Use the proper reset function instead of direct module manipulation
             reset_connection_pool()
         logger.info("AbletonMCP server shut down")
+    except Exception as e:
+        logger.error(f"Error during server cleanup: {e}")
 
-# Create the MCP server with lifespan support
+# Register cleanup function to run on exit
+atexit.register(cleanup_server)
+
+# Create the MCP server with FastMCP v2
 mcp = FastMCP(
-    "AbletonMCP",
-    description="Ableton Live integration through the Model Context Protocol",
-    lifespan=server_lifespan
+    name="AbletonMCP",
+    instructions="Ableton Live integration through the Model Context Protocol. Make sure Ableton Live and the Remote Script are running before using MCP tools."
 )
 
 # Import all consolidated handler modules to register their endpoints
@@ -65,8 +56,8 @@ from . import consolidated_automation  # noqa: F401, E402
 
 def main():
     """Run the MCP server"""
-    # Use asyncio.run with the correct FastMCP method
-    asyncio.run(mcp.run_stdio_async())
+    # Use FastMCP v2's run() method
+    mcp.run()
 
 if __name__ == "__main__":
     main()
