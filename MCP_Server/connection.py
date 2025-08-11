@@ -426,8 +426,7 @@ class AbletonConnection:
             raise
         finally:
             try:
-                if original_timeout is not None:
-                    sock.settimeout(original_timeout)
+                sock.settimeout(original_timeout)
             except Exception:
                 pass
         
