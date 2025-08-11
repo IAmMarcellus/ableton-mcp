@@ -5,6 +5,8 @@ import platform
 import queue
 import threading
 import os
+import select
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Dict, Any, Optional
@@ -22,6 +24,8 @@ class AbletonConnectionPool:
         self.available_connections = queue.Queue()
         self.all_connections = []
         self.lock = threading.Lock()
+        # Track active request usage per-connection id(conn) -> {request_id, start_time}
+        self.active_requests: Dict[int, Dict[str, Any]] = {}
         self._initialize_pool()
     
     def _initialize_pool(self):
@@ -50,13 +54,24 @@ class AbletonConnectionPool:
         logger.info(f"Connection pool initialized with {all_connections_count} connections")
     
     @contextmanager
-    def get_connection(self, timeout: float = 5.0):
-        """Get a connection from the pool with automatic return"""
+    def get_connection(self, timeout: float = 5.0, request_id: Optional[str] = None):
+        """Get a connection from the pool with automatic return
+        Optionally pass request_id for tracking.
+        """
         conn = None
         broken_conn = None  # Track broken connections separately
+        tracked_conn_id: Optional[int] = None
         try:
             conn = self.available_connections.get(timeout=timeout)
             logger.debug("Acquired connection from pool")
+            # Track request usage
+            if request_id:
+                tracked_conn_id = id(conn)
+                with self.lock:
+                    self.active_requests[tracked_conn_id] = {
+                        "request_id": request_id,
+                        "start_time": time.time(),
+                    }
             
             # Test connection is still valid
             if not self._test_connection(conn):
@@ -87,6 +102,10 @@ class AbletonConnectionPool:
                     conn = None  # Don't return broken connection to pool
             raise
         finally:
+            # Clear request tracking
+            if tracked_conn_id is not None:
+                with self.lock:
+                    self.active_requests.pop(tracked_conn_id, None)
             # Handle broken connection cleanup and replacement
             replacement_conn = None
             needs_replacement = False
@@ -152,6 +171,32 @@ class AbletonConnectionPool:
                         # If we needed a replacement but couldn't create one, log the pool state
                         logger.warning(f"Pool size reduced due to failed replacement. Active connections: {len(self.all_connections)}")
     
+    def _replace_broken_connection(self, broken_conn: "AbletonConnection") -> None:
+        """Remove a broken connection and attempt to replace it with a fresh one."""
+        try:
+            broken_conn.disconnect()
+        except Exception:
+            pass
+        replacement_conn = None
+        try:
+            replacement_conn = AbletonConnection()
+            if not replacement_conn.connect():
+                replacement_conn = None
+        except Exception as e:
+            logger.error(f"Error creating replacement connection: {e}")
+            replacement_conn = None
+        with self.lock:
+            try:
+                self.all_connections.remove(broken_conn)
+            except ValueError:
+                pass
+            if replacement_conn:
+                self.all_connections.append(replacement_conn)
+                self.available_connections.put(replacement_conn)
+                logger.info("Replaced broken connection in pool")
+            else:
+                logger.warning("Could not replace broken connection; pool size reduced")
+    
     def _test_connection(self, conn: "AbletonConnection") -> bool:
         """Test if a connection is still valid"""
         original_timeout = None
@@ -162,15 +207,29 @@ class AbletonConnectionPool:
             # Store original timeout to restore it later
             original_timeout = conn.sock.gettimeout()
             
-            # Use SO_ERROR to check for socket errors - more reliable than sending empty data
+            # Quick health checks
             conn.sock.settimeout(0.1)
+            # 1) SO_ERROR for pending errors
             error = conn.sock.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR)
             if error != 0:
-                # Restore original timeout before returning
                 conn.sock.settimeout(original_timeout)
                 return False
-            
-            # Additional check: try to get peer name to ensure connection is established
+            # 2) fileno must be valid and socket writable (connected)
+            try:
+                _ = conn.sock.fileno()
+            except Exception:
+                conn.sock.settimeout(original_timeout)
+                return False
+            try:
+                # Writable implies connected for TCP
+                _, writable, _ = select.select([], [conn.sock], [], 0)
+                if not writable:
+                    conn.sock.settimeout(original_timeout)
+                    return False
+            except Exception:
+                conn.sock.settimeout(original_timeout)
+                return False
+            # 3) getpeername succeeds for connected sockets
             conn.sock.getpeername()
             
             # Restore original timeout before returning
@@ -196,6 +255,28 @@ class AbletonConnectionPool:
                 conn.disconnect()
             except Exception as e:
                 logger.error(f"Error closing connection: {str(e)}")
+
+    def get_pool_status(self) -> Dict[str, Any]:
+        """Get current pool status for debugging"""
+        with self.lock:
+            total = len(self.all_connections)
+            active = dict(self.active_requests)
+        return {
+            "total_connections": total,
+            "available_connections": self.available_connections.qsize(),
+            "in_use_connections": total - self.available_connections.qsize(),
+            "active_requests": active,
+        }
+
+    def refresh_connection(self, conn: "AbletonConnection") -> None:
+        """Periodically refresh connections to prevent stale sockets"""
+        try:
+            conn.disconnect()
+            if not conn.connect():
+                raise Exception("Failed to refresh connection")
+        except Exception as e:
+            logger.error(f"Error refreshing connection: {e}")
+            raise
 
 # Global connection pool instance
 _connection_pool: Optional[AbletonConnectionPool] = None
@@ -234,7 +315,7 @@ def reset_connection_pool():
                 _connection_pool = None
             logger.info("Global connection pool has been reset")
 
-def get_ableton_connection():
+def get_ableton_connection(request_id: Optional[str] = None):
     """Get a connection context manager from the pool
     Timeout can be configured with ABLETON_MCP_POOL_TIMEOUT (seconds, float). Default 5.0s.
     """
@@ -244,7 +325,7 @@ def get_ableton_connection():
         timeout = float(timeout_env)
     except ValueError:
         timeout = 5.0
-    return get_ableton_connection_pool().get_connection(timeout=timeout)
+    return get_ableton_connection_pool().get_connection(timeout=timeout, request_id=request_id)
 
 @dataclass
 class AbletonConnection:
@@ -291,54 +372,65 @@ class AbletonConnection:
             finally:
                 self.sock = None
 
-    def receive_full_response(self, sock, buffer_size=8192):
-        """Receive the complete response, potentially in multiple chunks"""
+    def receive_full_response(self, sock, buffer_size=8192, max_total_seconds: float = 30.0):
+        """Receive the complete response, potentially in multiple chunks.
+        Uses select() to avoid blocking recv and enforces a hard max_total_seconds timeout.
+        """
         chunks = []
-        sock.settimeout(8.0)  # Standardized socket timeout (8 seconds)
-        
+        original_timeout = sock.gettimeout()
+        sock.settimeout(2.0)  # Short per-op timeout; we enforce total deadline below
+        start = time.monotonic()
         try:
             while True:
+                # Enforce hard timeout
+                if time.monotonic() - start > max_total_seconds:
+                    raise TimeoutError("Exceeded maximum receive time")
                 try:
+                    # Wait up to 0.5s for readability to avoid blocking recv
+                    readable, _, _ = select.select([sock], [], [], 0.5)
+                    if not readable:
+                        continue
                     chunk = sock.recv(buffer_size)
                     if not chunk:
                         if not chunks:
                             raise Exception("Connection closed before receiving any data")
                         break
-                    
                     chunks.append(chunk)
-                    
-                    # Check if we've received a complete JSON object
+                    # Check for complete JSON
                     try:
-                        data = b''.join(chunks)
-                        json.loads(data.decode('utf-8'))
+                        data = b"".join(chunks)
+                        json.loads(data.decode("utf-8"))
                         logger.info(f"Received complete response ({len(data)} bytes)")
                         return data
                     except json.JSONDecodeError:
-                        # Incomplete JSON, continue receiving
                         continue
                 except socket.timeout:
-                    logger.warning("Socket timeout during chunked receive")
-                    break
+                    # Keep looping until total timeout; allow partial accumulation
+                    continue
                 except (ConnectionError, BrokenPipeError, ConnectionResetError) as e:
                     logger.error(f"Socket connection error during receive: {str(e)}")
                     raise
+            # If we get here, loop ended (e.g., remote closed). Validate JSON if any
+            if chunks:
+                data = b"".join(chunks)
+                logger.info(f"Returning data after receive completion ({len(data)} bytes)")
+                try:
+                    json.loads(data.decode("utf-8"))
+                    return data
+                except json.JSONDecodeError:
+                    raise Exception("Incomplete JSON response received")
+            else:
+                raise Exception("No data received")
         except Exception as e:
             logger.error(f"Error during receive: {str(e)}")
             raise
-            
-        # If we get here, we either timed out or broke out of the loop
-        if chunks:
-            data = b''.join(chunks)
-            logger.info(f"Returning data after receive completion ({len(data)} bytes)")
+        finally:
             try:
-                json.loads(data.decode('utf-8'))
-                return data
-            except json.JSONDecodeError:
-                raise Exception("Incomplete JSON response received")
-        else:
-            raise Exception("No data received")
-
-    def send_command(self, command_type: str, params: Dict[str, Any] = None) -> Dict[str, Any]:
+                sock.settimeout(original_timeout)
+            except Exception:
+                pass
+        
+    def send_command(self, command_type: str, params: Dict[str, Any] = None, max_total_seconds: float = 30.0) -> Dict[str, Any]:
         """Send a command to Ableton and return the response"""
         if not self.sock and not self.connect():
             raise ConnectionError("Not connected to Ableton")
@@ -362,20 +454,19 @@ class AbletonConnection:
         try:
             logger.info(f"Sending command: {command_type} with params: {params}")
             
+            # Ensure timeout applies to both send and receive phases
+            self.sock.settimeout(8.0)
+            
             # Send the command
             self.sock.sendall(json.dumps(command).encode('utf-8'))
             logger.info("Command sent, waiting for response...")
             
             # For state-modifying commands, add a small delay to give Ableton time to process
             if is_modifying_command:
-                import time
                 time.sleep(0.1)  # 100ms delay
             
-            # Standardize socket timeout for command responses
-            self.sock.settimeout(8.0)
-            
             # Receive the response
-            response_data = self.receive_full_response(self.sock)
+            response_data = self.receive_full_response(self.sock, max_total_seconds=max_total_seconds)
             logger.info(f"Received {len(response_data)} bytes of data")
             
             # Parse the response
@@ -388,25 +479,28 @@ class AbletonConnection:
             
             # For state-modifying commands, add another small delay after receiving response
             if is_modifying_command:
-                import time
                 time.sleep(0.1)  # 100ms delay
             
             return response.get("result", {})
         except socket.timeout:
             logger.error("Socket timeout while waiting for response from Ableton")
-            self.sock = None
+            self.disconnect()
             raise Exception("Timeout waiting for Ableton response")
+        except TimeoutError as e:
+            logger.error(str(e))
+            self.disconnect()
+            raise Exception("Operation timed out")
         except (ConnectionError, BrokenPipeError, ConnectionResetError) as e:
             logger.error(f"Socket connection error: {str(e)}")
-            self.sock = None
+            self.disconnect()
             raise Exception(f"Connection to Ableton lost: {str(e)}")
         except json.JSONDecodeError as e:
             logger.error(f"Invalid JSON response from Ableton: {str(e)}")
             if 'response_data' in locals() and response_data:
                 logger.error(f"Raw response (first 200 bytes): {response_data[:200]}")
-            self.sock = None
+            self.disconnect()
             raise Exception(f"Invalid response from Ableton: {str(e)}")
         except Exception as e:
             logger.error(f"Error communicating with Ableton: {str(e)}")
-            self.sock = None
+            self.disconnect()
             raise Exception(f"Communication error with Ableton: {str(e)}")
