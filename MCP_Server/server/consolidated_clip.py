@@ -26,6 +26,11 @@ def clip_management(ctx: Context, action: str, track_index: int, clip_index: int
     - set_name: Set clip name (requires params: {"name": str})
     - set_length: Set clip length (requires params: {"length": float})
     - set_loop: Set clip loop state (requires params: {"loop": bool})
+
+    Timing units:
+    - All timing values provided to this tool are in BARS.
+    - Align values to the musical grid. Example: a 1/16 note = 0.125 bars.
+    - The server converts bars to beats internally using the current time signature.
     """
     try:
         with get_ableton_connection() as ableton:

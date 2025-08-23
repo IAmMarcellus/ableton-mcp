@@ -27,6 +27,7 @@ def notes_management(ctx: Context, action: str, track_index: int, clip_index: in
     
     Note format for add_notes and replace_notes:
     Each note should be a dict with: {"pitch": int, "start": float, "length": float, "velocity": int}
+    Always send start/length in BARS and align to the musical grid. Example: a 1/16 note = 0.125 bars.
     - pitch: MIDI note number (0-127)
     - start: Start time in bars (server converts to beats for Remote Script)
     - length: Note length in bars (server converts to beats for Remote Script)
