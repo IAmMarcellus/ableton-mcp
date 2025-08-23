@@ -391,6 +391,7 @@ def install_remote_script(ableton_path: Optional[str] = None, force: bool = Fals
         if recovery_result.returncode == 0:
             print("\nSent recovery dialog response")
         else:
+            # TODO: extend timer longer and retry twice then fail permanently
             print("\nNote: Could not send recovery dialog response (this is normal if no dialog appeared)")
         print("\nAbleton Live may still be starting up...")
     else:
