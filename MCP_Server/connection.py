@@ -448,7 +448,9 @@ class AbletonConnection:
             "set_tempo", "fire_clip", "stop_clip", "start_playback", "stop_playback",
             "load_browser_item", "load_drum_kit", "set_device_parameter",
             "set_eq_band", "set_eq_global", "apply_eq_preset", "create_return_track",
-            "set_send_level", "set_track_volume"
+            "set_send_level", "set_track_volume",
+            # Treat these as modifying as well to allow Live time to process
+            "remove_notes_extended", "set_clip_length", "set_clip_loop"
         ]
         
         try:

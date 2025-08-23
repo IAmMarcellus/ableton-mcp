@@ -143,6 +143,7 @@ def notes_management(ctx: Context, action: str, track_index: int, clip_index: in
                 
                 # Validate note format and convert field names
                 converted_notes = []
+                max_end_bars = 0.0
                 for i, note in enumerate(notes):
                     if not all(key in note for key in ["pitch", "start", "length", "velocity"]):
                         return f"Error: Note {i} is missing required fields (pitch, start, length, velocity)"
@@ -163,6 +164,27 @@ def notes_management(ctx: Context, action: str, track_index: int, clip_index: in
                     if "mute" in note:
                         converted_note["mute"] = note["mute"]
                     converted_notes.append(converted_note)
+
+                    # Track maximum end position in bars to ensure clip is long enough
+                    try:
+                        start_bars = float(note["start"]) if note["start"] is not None else 0.0
+                        length_bars = float(note["length"]) if note["length"] is not None else 0.0
+                        max_end_bars = max(max_end_bars, start_bars + length_bars)
+                    except Exception:
+                        pass
+
+                # Ensure clip is long enough to contain the last note
+                if max_end_bars > 0:
+                    try:
+                        ableton.send_command("set_clip_length", {
+                            "track_index": track_index,
+                            "clip_index": clip_index,
+                            # Convert bars -> beats
+                            "length": float(max_end_bars) * beats_per_bar
+                        })
+                    except Exception:
+                        # Non-fatal: continue even if we couldn't adjust length
+                        logger.warning("set_clip_length failed before replacing notes; proceeding anyway")
 
                 # First clear existing notes (via remove_notes_extended), then add new ones
                 ableton.send_command("remove_notes_extended", {
