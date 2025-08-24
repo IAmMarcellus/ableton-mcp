@@ -1,14 +1,19 @@
 # Consolidated clip management functionality for AbletonMCP
-import json
 import logging
-from typing import Dict, Any, Optional
-from mcp.server.fastmcp import Context
+from typing import Dict, Any, Optional, Literal
+from fastmcp import Context
 from . import mcp, get_ableton_connection
 
 logger = logging.getLogger("AbletonMCPServer")
 
 @mcp.tool()
-def clip_management(ctx: Context, action: str, track_index: int, clip_index: int, params: Optional[Dict[str, Any]] = None) -> str:
+def clip_management(
+    ctx: Context,
+    action: Literal["get_info", "create", "fire", "stop", "set_name", "set_length", "set_loop"],
+    track_index: int,
+    clip_index: int,
+    params: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
     """
     Manage clips in Ableton Live.
     
@@ -49,11 +54,11 @@ def clip_management(ctx: Context, action: str, track_index: int, clip_index: int
                         "track_index": track_index,
                         "clip_index": clip_index,
                         "track_name": result.get("name", ""),
-                        "clip_slot": clip_slots[clip_index]
+                        "clip_slot": clip_slots[clip_index],
                     }
-                    return json.dumps(clip_info, indent=2)
+                    return {"status": "ok", "data": clip_info}
                 else:
-                    return f"Error: Clip index {clip_index} is out of range for track {track_index}"
+                    return {"status": "error", "message": f"Clip index {clip_index} is out of range for track {track_index}"}
                 
             elif action == "create":
                 # Treat incoming length as BARS; convert to BEATS for Live
@@ -76,37 +81,37 @@ def clip_management(ctx: Context, action: str, track_index: int, clip_index: int
                     "clip_index": clip_index,
                     "length": length_beats
                 })
-                return f"Created clip at track {track_index}, slot {clip_index} with length {length_bars} bars"
+                return {"status": "ok", "message": "Clip created", "data": {"track_index": track_index, "clip_index": clip_index, "length_bars": length_bars, "result": result}}
                 
             elif action == "fire":
                 result = ableton.send_command("fire_clip", {
                     "track_index": track_index,
                     "clip_index": clip_index
                 })
-                return f"Fired clip at track {track_index}, slot {clip_index}"
+                return {"status": "ok", "message": "Clip fired", "data": {"track_index": track_index, "clip_index": clip_index, "result": result}}
                 
             elif action == "stop":
                 result = ableton.send_command("stop_clip", {
                     "track_index": track_index,
                     "clip_index": clip_index
                 })
-                return f"Stopped clip at track {track_index}, slot {clip_index}"
+                return {"status": "ok", "message": "Clip stopped", "data": {"track_index": track_index, "clip_index": clip_index, "result": result}}
                 
             elif action == "set_name":
                 name = params.get("name")
                 if name is None:
-                    return "Error: name parameter is required for set_name action"
+                    return {"status": "error", "message": "name parameter is required for set_name action"}
                 result = ableton.send_command("set_clip_name", {
                     "track_index": track_index,
                     "clip_index": clip_index,
                     "name": name
                 })
-                return f"Set clip name to '{name}'"
+                return {"status": "ok", "message": "Clip name set", "data": {"name": name, "result": result}}
                 
             elif action == "set_length":
                 length_bars = params.get("length")
                 if length_bars is None:
-                    return "Error: length parameter is required for set_length action"
+                    return {"status": "error", "message": "length parameter is required for set_length action"}
                 # Convert bars -> beats using session time signature
                 session = ableton.send_command("get_session_info", {})
                 if not isinstance(session, dict) or not session:
@@ -126,22 +131,22 @@ def clip_management(ctx: Context, action: str, track_index: int, clip_index: int
                     "clip_index": clip_index,
                     "length": length_beats
                 })
-                return f"Set clip length to {length_bars} bars"
+                return {"status": "ok", "message": "Clip length set", "data": {"length_bars": length_bars, "result": result}}
                 
             elif action == "set_loop":
                 loop = params.get("loop")
                 if loop is None:
-                    return "Error: loop parameter is required for set_loop action"
+                    return {"status": "error", "message": "loop parameter is required for set_loop action"}
                 result = ableton.send_command("set_clip_loop", {
                     "track_index": track_index,
                     "clip_index": clip_index,
                     "loop": loop
                 })
-                return f"Set clip loop to {loop}"
+                return {"status": "ok", "message": "Clip loop set", "data": {"loop": loop, "result": result}}
                 
             else:
-                return f"Error: Unknown action '{action}'. Available actions: get_info, create, fire, stop, set_name, set_length, set_loop"
+                return {"status": "error", "message": "Unknown action", "action": str(action)}
                 
     except Exception as e:
         logger.error(f"Error in clip_management: {str(e)}")
-        return f"Error: {str(e)}"
+        return {"status": "error", "message": str(e)}

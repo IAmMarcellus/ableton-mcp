@@ -1,14 +1,14 @@
 # Consolidated session control functionality for AbletonMCP
-import json
-import logging
-from typing import Dict, Any, Optional
-from mcp.server.fastmcp import Context
+from typing import Dict, Any, Optional, Literal
+from fastmcp import Context
 from . import mcp, get_ableton_connection
 
-logger = logging.getLogger("AbletonMCPServer")
-
 @mcp.tool()
-def session_control(ctx: Context, action: str, params: Optional[Dict[str, Any]] = None) -> str:
+def session_control(
+    ctx: Context,
+    action: Literal["get_info", "set_tempo", "start_playback", "stop_playback"],
+    params: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
     """
     Control session-level operations.
     
@@ -27,27 +27,31 @@ def session_control(ctx: Context, action: str, params: Optional[Dict[str, Any]] 
             params = params or {}
             
             if action == "get_info":
+                ctx.info("Getting session info")
                 result = ableton.send_command("get_session_info", {})
-                return json.dumps(result, indent=2)
+                return {"status": "ok", "data": result}
                 
             elif action == "set_tempo":
                 tempo = params.get("tempo")
                 if tempo is None:
-                    return "Error: tempo parameter is required for set_tempo action"
+                    return {"status": "error", "message": "tempo parameter is required for set_tempo action"}
+                ctx.info(f"Setting tempo to {tempo}")
                 result = ableton.send_command("set_tempo", {"tempo": tempo})
-                return f"Set tempo to {tempo} BPM"
+                return {"status": "ok", "message": "Tempo set", "data": {"tempo": tempo, "result": result}}
                 
             elif action == "start_playback":
+                ctx.info("Starting playback")
                 result = ableton.send_command("start_playback")
-                return "Started playback"
+                return {"status": "ok", "message": "Playback started", "data": {"result": result}}
                 
             elif action == "stop_playback":
+                ctx.info("Stopping playback")
                 result = ableton.send_command("stop_playback")
-                return "Stopped playback"
+                return {"status": "ok", "message": "Playback stopped", "data": {"result": result}}
                 
             else:
-                return f"Error: Unknown action '{action}'. Available actions: get_info, set_tempo, start_playback, stop_playback"
+                return {"status": "error", "message": "Unknown action", "action": action}
                 
     except Exception as e:
-        logger.error(f"Error in session_control: {str(e)}")
-        return f"Error: {str(e)}"
+        ctx.error(f"Error in session_control: {str(e)}")
+        return {"status": "error", "message": str(e)}

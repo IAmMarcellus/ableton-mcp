@@ -1,14 +1,29 @@
 # Consolidated track management functionality for AbletonMCP
-import json
-import logging
-from typing import Dict, Any, Optional
-from mcp.server.fastmcp import Context
+from typing import Dict, Any, Optional, Literal
+from fastmcp import Context
 from . import mcp, get_ableton_connection
 
-logger = logging.getLogger("AbletonMCPServer")
-
 @mcp.tool()
-def track_management(ctx: Context, action: str, track_index: Optional[int] = None, params: Optional[Dict[str, Any]] = None) -> str:
+def track_management(
+    ctx: Context,
+    action: Literal[
+        "get_info",
+        "set_name",
+        "set_volume",
+        "set_pan",
+        "arm",
+        "disarm",
+        "mute",
+        "unmute",
+        "solo",
+        "unsolo",
+        "group",
+        "ungroup",
+        "get_group_info",
+    ],
+    track_index: Optional[int] = None,
+    params: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
     """
     Manage tracks in Ableton Live.
     
@@ -40,26 +55,29 @@ def track_management(ctx: Context, action: str, track_index: Optional[int] = Non
             if action == "group":
                 track_indices = params.get("track_indices")
                 if not track_indices:
-                    return "Error: track_indices parameter is required for group action"
+                    return {"status": "error", "message": "track_indices parameter is required for group action"}
                 if not isinstance(track_indices, list) or len(track_indices) < 2:
-                    return "Error: track_indices must be a list of at least 2 track indices"
+                    return {"status": "error", "message": "track_indices must be a list of at least 2 track indices"}
+                ctx.info(f"Grouping tracks: {track_indices}")
                 result = ableton.send_command("group_tracks", {"track_indices": track_indices})
-                return json.dumps(result, indent=2)
+                return {"status": "ok", "message": "Tracks grouped", "data": {"track_indices": track_indices, "result": result}}
             
             # All other actions require track_index
             if track_index is None:
-                return f"Error: track_index parameter is required for '{action}' action"
+                return {"status": "error", "message": f"track_index parameter is required for '{action}' action"}
             
             if action == "get_info":
+                ctx.info(f"Getting track info for index {track_index}")
                 result = ableton.send_command("get_track_info", {"track_index": track_index})
-                return json.dumps(result, indent=2)
+                return {"status": "ok", "data": result}
                 
             elif action == "set_name":
                 name = params.get("name")
                 if name is None:
-                    return "Error: name parameter is required for set_name action"
+                    return {"status": "error", "message": "name parameter is required for set_name action"}
+                ctx.info(f"Setting track {track_index} name to '{name}'")
                 result = ableton.send_command("set_track_name", {"track_index": track_index, "name": name})
-                return f"Set track {track_index} name to '{name}'"
+                return {"status": "ok", "message": "Track name set", "data": {"track_index": track_index, "name": name, "result": result}}
                 
             elif action == "set_volume":
                 # Support both 'volume' (new) and 'value' (legacy) parameters for backward compatibility
@@ -67,62 +85,76 @@ def track_management(ctx: Context, action: str, track_index: Optional[int] = Non
                 if volume is None:
                     volume = params.get("value")  # Backward compatibility
                 if volume is None:
-                    return "Error: volume parameter (or value for backward compatibility) is required for set_volume action"
+                    return {"status": "error", "message": "volume parameter (or value for backward compatibility) is required for set_volume action"}
                 if not 0.0 <= volume <= 1.0:
-                    return "Error: volume must be between 0.0 and 1.0"
+                    return {"status": "error", "message": "volume must be between 0.0 and 1.0"}
+                ctx.info(f"Setting track {track_index} volume to {volume}")
                 result = ableton.send_command("set_track_volume", {"track_index": track_index, "value": volume})
-                return f"Set track {track_index} volume to {volume}"
+                return {"status": "ok", "message": "Track volume set", "data": {"track_index": track_index, "volume": volume, "result": result}}
                 
             elif action == "set_pan":
                 pan = params.get("pan")
                 if pan is None:
-                    return "Error: pan parameter is required for set_pan action"
+                    return {"status": "error", "message": "pan parameter is required for set_pan action"}
                 if not -1.0 <= pan <= 1.0:
-                    return "Error: pan must be between -1.0 and 1.0"
+                    return {"status": "error", "message": "pan must be between -1.0 and 1.0"}
+                ctx.info(f"Setting track {track_index} pan to {pan}")
                 result = ableton.send_command("set_track_pan", {"track_index": track_index, "pan": pan})
-                return f"Set track {track_index} pan to {pan}"
+                return {"status": "ok", "message": "Track pan set", "data": {"track_index": track_index, "pan": pan, "result": result}}
                 
             elif action == "arm":
+                ctx.info(f"Arming track {track_index}")
                 result = ableton.send_command("arm_track", {"track_index": track_index})
-                return f"Armed track {track_index} for recording"
+                return {"status": "ok", "message": "Track armed", "data": {"track_index": track_index, "result": result}}
                 
             elif action == "disarm":
+                ctx.info(f"Disarming track {track_index}")
                 result = ableton.send_command("disarm_track", {"track_index": track_index})
-                return f"Disarmed track {track_index}"
+                return {"status": "ok", "message": "Track disarmed", "data": {"track_index": track_index, "result": result}}
                 
             elif action == "mute":
+                ctx.info(f"Muting track {track_index}")
                 result = ableton.send_command("mute_track", {"track_index": track_index})
-                return f"Muted track {track_index}"
+                return {"status": "ok", "message": "Track muted", "data": {"track_index": track_index, "result": result}}
                 
             elif action == "unmute":
+                ctx.info(f"Unmuting track {track_index}")
                 result = ableton.send_command("unmute_track", {"track_index": track_index})
-                return f"Unmuted track {track_index}"
+                return {"status": "ok", "message": "Track unmuted", "data": {"track_index": track_index, "result": result}}
                 
             elif action == "solo":
+                ctx.info(f"Soloing track {track_index}")
                 result = ableton.send_command("solo_track", {"track_index": track_index})
-                return f"Soloed track {track_index}"
+                return {"status": "ok", "message": "Track soloed", "data": {"track_index": track_index, "result": result}}
                 
             elif action == "unsolo":
+                ctx.info(f"Unsoloing track {track_index}")
                 result = ableton.send_command("unsolo_track", {"track_index": track_index})
-                return f"Unsoloed track {track_index}"
+                return {"status": "ok", "message": "Track unsoloed", "data": {"track_index": track_index, "result": result}}
                 
             elif action == "ungroup":
+                ctx.info(f"Ungrouping group track {track_index}")
                 result = ableton.send_command("ungroup_tracks", {"group_track_index": track_index})
-                return json.dumps(result, indent=2)
+                return {"status": "ok", "message": "Tracks ungrouped", "data": {"group_track_index": track_index, "result": result}}
                 
             elif action == "get_group_info":
+                ctx.info(f"Getting group info for track {track_index}")
                 result = ableton.send_command("get_group_info", {"track_index": track_index})
-                return json.dumps(result, indent=2)
+                return {"status": "ok", "data": result}
                 
             else:
-                return f"Error: Unknown action '{action}'. Available actions: get_info, set_name, set_volume, set_pan, arm, disarm, mute, unmute, solo, unsolo, group, ungroup, get_group_info"
+                return {"status": "error", "message": "Unknown action", "action": str(action)}
                 
     except Exception as e:
-        logger.error(f"Error in track_management: {str(e)}")
-        return f"Error: {str(e)}"
+        ctx.error(f"Error in track_management: {str(e)}")
+        return {"status": "error", "message": str(e)}
 
 @mcp.tool()
-def track_creation(ctx: Context, track_type: str, name: Optional[str] = None) -> str:
+def track_creation(
+    ctx: Context,
+    track_type: Literal["midi", "audio", "return"],
+    name: Optional[str] = None,
+) -> Dict[str, Any]:
     """
     Create new tracks in Ableton Live.
     
@@ -133,38 +165,41 @@ def track_creation(ctx: Context, track_type: str, name: Optional[str] = None) ->
     try:
         with get_ableton_connection() as ableton:
             if track_type == "midi":
+                ctx.info(f"Creating MIDI track name={name}")
                 result = ableton.send_command("create_midi_track", {"name": name} if name else {})
                 if result and "index" in result and "name" in result:
                     actual_track_name = result["name"]
-                    track_index = result["index"]
-                    return f"Created new MIDI track: {actual_track_name} (index: {track_index})"
+                    track_idx = result["index"]
+                    return {"status": "ok", "message": "MIDI track created", "data": {"name": actual_track_name, "index": track_idx}}
                 else:
                     error_msg = result.get("error", "Unknown error") if result else "No response from Ableton"
-                    return f"Error creating MIDI track: {error_msg}"
+                    return {"status": "error", "message": f"Error creating MIDI track: {error_msg}", "data": {"result": result}}
                 
             elif track_type == "audio":
+                ctx.info(f"Creating Audio track name={name}")
                 result = ableton.send_command("create_audio_track", {"name": name} if name else {})
                 if result and "index" in result and "name" in result:
                     actual_track_name = result["name"]
-                    track_index = result["index"]
-                    return f"Created new audio track: {actual_track_name} (index: {track_index})"
+                    track_idx = result["index"]
+                    return {"status": "ok", "message": "Audio track created", "data": {"name": actual_track_name, "index": track_idx}}
                 else:
                     error_msg = result.get("error", "Unknown error") if result else "No response from Ableton"
-                    return f"Error creating audio track: {error_msg}"
+                    return {"status": "error", "message": f"Error creating audio track: {error_msg}", "data": {"result": result}}
                 
             elif track_type == "return":
+                ctx.info(f"Creating Return track name={name}")
                 result = ableton.send_command("create_return_track", {"name": name} if name else {})
                 if result and "index" in result and "name" in result:
                     actual_track_name = result["name"]
-                    track_index = result["index"]
-                    return f"Created new return track: {actual_track_name} (index: {track_index})"
+                    track_idx = result["index"]
+                    return {"status": "ok", "message": "Return track created", "data": {"name": actual_track_name, "index": track_idx}}
                 else:
                     error_msg = result.get("error", "Unknown error") if result else "No response from Ableton"
-                    return f"Error creating return track: {error_msg}"
+                    return {"status": "error", "message": f"Error creating return track: {error_msg}", "data": {"result": result}}
                 
             else:
-                return f"Error: Unknown track type '{track_type}'. Available types: midi, audio, return"
+                return {"status": "error", "message": "Unknown track type", "track_type": track_type}
                 
     except Exception as e:
-        logger.error(f"Error in track_creation: {str(e)}")
-        return f"Error: {str(e)}"
+        ctx.error(f"Error in track_creation: {str(e)}")
+        return {"status": "error", "message": str(e)}

@@ -2,7 +2,7 @@
 import json
 import logging
 from typing import Dict, Any, Optional
-from mcp.server.fastmcp import Context
+from fastmcp import Context
 from . import mcp, get_ableton_connection
 from ..utils import format_tree
 

@@ -142,6 +142,58 @@ Any AI tool that supports MCP can be connected by pointing it to the `ableton-mc
 - "Play the clip in track 2"
 - "Apply a low cut EQ preset to track 1"
 
+## Structured returns (effects and routing)
+
+The consolidated MCP tools return structured dictionaries for consistency. Common shape:
+
+```json
+{
+  "status": "ok" | "error",
+  "message": "human readable summary",
+  "data": { /* tool-specific payload */ }
+}
+```
+
+- Effects (`mcp0_device_effects`)
+  - Actions: `set_reverb_amount`, `set_delay_time`, `set_filter_cutoff`
+  - Example success:
+    ```json
+    {
+      "status": "ok",
+      "message": "Delay time set",
+      "data": {
+        "time_ms": 320,
+        "normalized_value": 0.16,
+        "updated_parameters": [
+          { "parameter_name": "L Time", "value": 0.16 },
+          { "parameter_name": "R Time", "value": 0.16 }
+        ]
+      }
+    }
+    ```
+
+- Routing (`mcp0_routing_management`)
+  - Actions: `get_sends`, `set_send`, `get_routing_info`, `get_input_routing`, `set_input_routing`, `set_sidechain`, `get_sidechain`
+  - Example success:
+    ```json
+    {
+      "status": "ok",
+      "message": "Send level set",
+      "data": {
+        "track_index": 0,
+        "send_index": 0,
+        "level": 0.25,
+        "result": {
+          "track_name": "Lead",
+          "return_track_name": "A-Reverb",
+          "value": 0.25
+        }
+      }
+    }
+    ```
+
+Errors follow the same shape with `status: "error"` and an explanatory `message`.
+
 ## Troubleshooting
 
 ### Connection Issues

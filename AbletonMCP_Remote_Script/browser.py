@@ -25,9 +25,8 @@ class BrowserMixin:
             if not hasattr(app, 'browser') or app.browser is None:
                 raise RuntimeError("Browser is not available in the Live application")
             
-            # Log available browser attributes to help diagnose issues
+            # Collect available browser attributes (avoid excessive logging each call)
             browser_attrs = [attr for attr in dir(app.browser) if not attr.startswith('_')]
-            self.log_message("Available browser attributes: {0}".format(browser_attrs))
             
             result = {
                 "type": category_type,
@@ -42,7 +41,10 @@ class BrowserMixin:
                 
                 result = {
                     "name": item.name if hasattr(item, 'name') else "Unknown",
-                    "is_folder": hasattr(item, 'children') and bool(item.children),
+                    # IMPORTANT: avoid dereferencing 'children' just to compute folder flag
+                    # Accessing 'children' may trigger expensive API calls in Live.
+                    # We treat presence of the attribute as folder indicator.
+                    "is_folder": hasattr(item, 'children'),
                     "is_device": hasattr(item, 'is_device') and item.is_device,
                     "is_loadable": hasattr(item, 'is_loadable') and item.is_loadable,
                     "uri": item.uri if hasattr(item, 'uri') else None,
@@ -142,9 +144,8 @@ class BrowserMixin:
             if not hasattr(app, 'browser') or app.browser is None:
                 raise RuntimeError("Browser is not available in the Live application")
             
-            # Log available browser attributes to help diagnose issues
+            # Collect available browser attributes (avoid excessive logging each call)
             browser_attrs = [attr for attr in dir(app.browser) if not attr.startswith('_')]
-            self.log_message("Available browser attributes: {0}".format(browser_attrs))
                 
             # Parse the path
             path_parts = path.split("/")
@@ -201,7 +202,8 @@ class BrowserMixin:
                 for child in current_item.children:
                     item_info = {
                         "name": child.name if hasattr(child, 'name') else "Unknown",
-                        "is_folder": hasattr(child, 'children') and bool(child.children),
+                        # Avoid dereferencing 'children' unless actually navigating into it
+                        "is_folder": hasattr(child, 'children'),
                         "is_device": hasattr(child, 'is_device') and child.is_device,
                         "is_loadable": hasattr(child, 'is_loadable') and child.is_loadable,
                         "uri": child.uri if hasattr(child, 'uri') else None
@@ -212,7 +214,8 @@ class BrowserMixin:
                 "path": path,
                 "name": current_item.name if hasattr(current_item, 'name') else "Unknown",
                 "uri": current_item.uri if hasattr(current_item, 'uri') else None,
-                "is_folder": hasattr(current_item, 'children') and bool(current_item.children),
+                # Avoid dereferencing 'children' just to compute flag
+                "is_folder": hasattr(current_item, 'children'),
                 "is_device": hasattr(current_item, 'is_device') and current_item.is_device,
                 "is_loadable": hasattr(current_item, 'is_loadable') and current_item.is_loadable,
                 "items": items

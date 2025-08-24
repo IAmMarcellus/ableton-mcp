@@ -1,14 +1,19 @@
 # Consolidated notes functionality for AbletonMCP
-import json
 import logging
-from typing import Dict, Any, Optional
-from mcp.server.fastmcp import Context
+from typing import Dict, Any, Optional, Literal
+from fastmcp import Context
 from . import mcp, get_ableton_connection
 
 logger = logging.getLogger("AbletonMCPServer")
 
 @mcp.tool()
-def notes_management(ctx: Context, action: str, track_index: int, clip_index: int, params: Optional[Dict[str, Any]] = None) -> str:
+def notes_management(
+    ctx: Context,
+    action: Literal["get_notes", "add_notes", "remove_notes", "clear_notes", "replace_notes"],
+    track_index: int,
+    clip_index: int,
+    params: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
     """
     Manage MIDI notes in clips.
     
@@ -72,24 +77,24 @@ def notes_management(ctx: Context, action: str, track_index: int, clip_index: in
                         "velocity": n.get("velocity"),
                         "mute": n.get("mute", False)
                     })
-                return json.dumps({"notes": converted}, indent=2)
+                return {"status": "ok", "data": {"notes": converted}}
                 
             elif action == "add_notes":
                 notes = params.get("notes", [])
                 if not notes:
-                    return "Error: notes parameter is required for add_notes action"
+                    return {"status": "error", "message": "notes parameter is required for add_notes action"}
                 
                 # Validate note format and convert field names
                 converted_notes = []
                 for i, note in enumerate(notes):
                     if not all(key in note for key in ["pitch", "start", "length", "velocity"]):
-                        return f"Error: Note {i} is missing required fields (pitch, start, length, velocity)"
+                        return {"status": "error", "message": f"Note {i} is missing required fields (pitch, start, length, velocity)"}
                     if not (0 <= note["pitch"] <= 127):
-                        return f"Error: Note {i} pitch must be between 0 and 127"
+                        return {"status": "error", "message": f"Note {i} pitch must be between 0 and 127"}
                     if not (0 <= note["velocity"] <= 127):
-                        return f"Error: Note {i} velocity must be between 0 and 127"
+                        return {"status": "error", "message": f"Note {i} velocity must be between 0 and 127"}
                     if note["length"] <= 0:
-                        return f"Error: Note {i} length must be positive"
+                        return {"status": "error", "message": f"Note {i} length must be positive"}
                     
                     # Convert from bars -> beats for Remote Script compatibility
                     converted_note = {
@@ -107,7 +112,7 @@ def notes_management(ctx: Context, action: str, track_index: int, clip_index: in
                     "clip_index": clip_index,
                     "notes": converted_notes
                 })
-                return f"Added {len(notes)} notes to clip at track {track_index}, slot {clip_index}"
+                return {"status": "ok", "message": "Notes added", "data": {"count": len(notes), "result": result}}
                 
             elif action == "remove_notes":
                 # Get optional parameters for note removal
@@ -125,7 +130,7 @@ def notes_management(ctx: Context, action: str, track_index: int, clip_index: in
                     "from_pitch": from_pitch,
                     "pitch_span": pitch_span
                 })
-                return f"Removed notes from clip at track {track_index}, slot {clip_index} (time bars: {from_time_bars}-{from_time_bars + time_span_bars}, pitch: {from_pitch}-{from_pitch + pitch_span})"
+                return {"status": "ok", "message": "Notes removed", "data": {"from_time_bars": from_time_bars, "time_span_bars": time_span_bars, "from_pitch": from_pitch, "pitch_span": pitch_span, "result": result}}
                 
             elif action == "clear_notes":
                 # Implement clear by removing across full time/pitch range
@@ -137,7 +142,7 @@ def notes_management(ctx: Context, action: str, track_index: int, clip_index: in
                     "from_pitch": 0,
                     "pitch_span": 128
                 })
-                return f"Cleared all notes from clip at track {track_index}, slot {clip_index}"
+                return {"status": "ok", "message": "All notes cleared"}
                 
             elif action == "replace_notes":
                 notes = params.get("notes", [])
@@ -147,13 +152,13 @@ def notes_management(ctx: Context, action: str, track_index: int, clip_index: in
                 max_end_bars = 0.0
                 for i, note in enumerate(notes):
                     if not all(key in note for key in ["pitch", "start", "length", "velocity"]):
-                        return f"Error: Note {i} is missing required fields (pitch, start, length, velocity)"
+                        return {"status": "error", "message": f"Note {i} is missing required fields (pitch, start, length, velocity)"}
                     if not (0 <= note["pitch"] <= 127):
-                        return f"Error: Note {i} pitch must be between 0 and 127"
+                        return {"status": "error", "message": f"Note {i} pitch must be between 0 and 127"}
                     if not (0 <= note["velocity"] <= 127):
-                        return f"Error: Note {i} velocity must be between 0 and 127"
+                        return {"status": "error", "message": f"Note {i} velocity must be between 0 and 127"}
                     if note["length"] <= 0:
-                        return f"Error: Note {i} length must be positive"
+                        return {"status": "error", "message": f"Note {i} length must be positive"}
                     
                     # Convert from bars -> beats for Remote Script compatibility
                     converted_note = {
@@ -204,11 +209,11 @@ def notes_management(ctx: Context, action: str, track_index: int, clip_index: in
                         "notes": converted_notes
                     })
                 
-                return f"Replaced notes in clip at track {track_index}, slot {clip_index} with {len(notes)} new notes"
+                return {"status": "ok", "message": "Notes replaced", "data": {"count": len(notes)}}
                 
             else:
-                return f"Error: Unknown action '{action}'. Available actions: get_notes, add_notes, remove_notes, clear_notes, replace_notes"
+                return {"status": "error", "message": "Unknown action", "action": str(action)}
             
     except Exception as e:
         logger.error(f"Error in notes_management: {str(e)}")
-        return f"Error: {str(e)}"
+        return {"status": "error", "message": str(e)}

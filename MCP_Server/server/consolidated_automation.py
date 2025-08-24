@@ -1,14 +1,17 @@
 # Consolidated automation functionality for AbletonMCP
 import json
-import logging
-from typing import Dict, Any, Optional
-from mcp.server.fastmcp import Context
+from typing import Dict, Any, Optional, Literal
+from fastmcp import Context
 from . import mcp, get_ableton_connection
 
-logger = logging.getLogger("AbletonMCPServer")
-
 @mcp.tool()
-def clip_automation(ctx: Context, action: str, track_index: int, clip_index: int, params: Optional[Dict[str, Any]] = None) -> str:
+def clip_automation(
+    ctx: Context,
+    action: Literal["get_envelope", "set_envelope", "clear_envelope"],
+    track_index: int,
+    clip_index: int,
+    params: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
     """
     Control clip automation envelopes.
     
@@ -32,15 +35,16 @@ def clip_automation(ctx: Context, action: str, track_index: int, clip_index: int
                 parameter_name = params.get("parameter_name")
                 
                 if device_name is None or parameter_name is None:
-                    return "Error: device_name and parameter_name are required for get_envelope action"
+                    return {"status": "error", "message": "device_name and parameter_name are required", "action": action}
                 
+                ctx.info(f"Getting clip envelope t={track_index} c={clip_index} device='{device_name}' param='{parameter_name}'")
                 result = ableton.send_command("get_clip_envelope", {
                     "track_index": track_index,
                     "clip_index": clip_index,
                     "device_name": device_name,
                     "parameter_name": parameter_name
                 })
-                return json.dumps(result, indent=2)
+                return {"status": "ok", "data": result}
                 
             elif action == "set_envelope":
                 device_name = params.get("device_name")
@@ -48,9 +52,10 @@ def clip_automation(ctx: Context, action: str, track_index: int, clip_index: int
                 envelope_points = params.get("envelope_points")
                 
                 if device_name is None or parameter_name is None or envelope_points is None:
-                    return "Error: device_name, parameter_name, and envelope_points are required for set_envelope action"
+                    return {"status": "error", "message": "device_name, parameter_name, and envelope_points are required", "action": action}
                     
                 points = json.loads(envelope_points) if isinstance(envelope_points, str) else envelope_points
+                ctx.info(f"Setting clip envelope t={track_index} c={clip_index} device='{device_name}' param='{parameter_name}' points={len(points) if isinstance(points, list) else 'n/a'}")
                 result = ableton.send_command("set_clip_envelope", {
                     "track_index": track_index,
                     "clip_index": clip_index,
@@ -58,32 +63,38 @@ def clip_automation(ctx: Context, action: str, track_index: int, clip_index: int
                     "parameter_name": parameter_name,
                     "envelope_points": points
                 })
-                return json.dumps(result, indent=2)
+                return {"status": "ok", "data": result}
                 
             elif action == "clear_envelope":
                 device_name = params.get("device_name")
                 parameter_name = params.get("parameter_name")
                 
                 if device_name is None or parameter_name is None:
-                    return "Error: device_name and parameter_name are required for clear_envelope action"
+                    return {"status": "error", "message": "device_name and parameter_name are required", "action": action}
                     
+                ctx.info(f"Clearing clip envelope t={track_index} c={clip_index} device='{device_name}' param='{parameter_name}'")
                 result = ableton.send_command("clear_clip_envelope", {
                     "track_index": track_index,
                     "clip_index": clip_index,
                     "device_name": device_name,
                     "parameter_name": parameter_name
                 })
-                return json.dumps(result, indent=2)
+                return {"status": "ok", "data": result}
             
             else:
-                return f"Error: Unknown action '{action}'. Available actions: get_envelope, set_envelope, clear_envelope"
+                return {"status": "error", "message": "Unknown action", "action": str(action)}
             
     except Exception as e:
-        logger.error(f"Error in clip_automation: {str(e)}")
-        return f"Error in clip_automation: {str(e)}"
+        ctx.error(f"Error in clip_automation: {str(e)}")
+        return {"status": "error", "message": str(e)}
 
 @mcp.tool()
-def arrangement_automation(ctx: Context, action: str, track_index: int, params: Optional[Dict[str, Any]] = None) -> str:
+def arrangement_automation(
+    ctx: Context,
+    action: Literal["get", "set", "clear", "draw_curve", "add_points"],
+    track_index: int,
+    params: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
     """
     Control arrangement view automation.
     
@@ -108,14 +119,15 @@ def arrangement_automation(ctx: Context, action: str, track_index: int, params: 
                 parameter_name = params.get("parameter_name")
                 
                 if device_name is None or parameter_name is None:
-                    return "Error: device_name and parameter_name are required for get action"
+                    return {"status": "error", "message": "device_name and parameter_name are required", "action": action}
                     
+                ctx.info(f"Getting arrangement automation t={track_index} device='{device_name}' param='{parameter_name}'")
                 result = ableton.send_command("get_arrangement_automation", {
                     "track_index": track_index,
                     "device_name": device_name,
                     "parameter_name": parameter_name
                 })
-                return json.dumps(result, indent=2)
+                return {"status": "ok", "data": result}
                 
             elif action == "set":
                 device_name = params.get("device_name")
@@ -123,30 +135,32 @@ def arrangement_automation(ctx: Context, action: str, track_index: int, params: 
                 envelope_points = params.get("envelope_points")
                 
                 if device_name is None or parameter_name is None or envelope_points is None:
-                    return "Error: device_name, parameter_name, and envelope_points are required for set action"
+                    return {"status": "error", "message": "device_name, parameter_name, and envelope_points are required", "action": action}
                     
                 points = json.loads(envelope_points) if isinstance(envelope_points, str) else envelope_points
+                ctx.info(f"Setting arrangement automation t={track_index} device='{device_name}' param='{parameter_name}' points={len(points) if isinstance(points, list) else 'n/a'}")
                 result = ableton.send_command("set_arrangement_automation", {
                     "track_index": track_index,
                     "device_name": device_name,
                     "parameter_name": parameter_name,
                     "envelope_points": points
                 })
-                return json.dumps(result, indent=2)
+                return {"status": "ok", "data": result}
                 
             elif action == "clear":
                 device_name = params.get("device_name")
                 parameter_name = params.get("parameter_name")
                 
                 if device_name is None or parameter_name is None:
-                    return "Error: device_name and parameter_name are required for clear action"
+                    return {"status": "error", "message": "device_name and parameter_name are required", "action": action}
                     
+                ctx.info(f"Clearing arrangement automation t={track_index} device='{device_name}' param='{parameter_name}'")
                 result = ableton.send_command("clear_arrangement_automation", {
                     "track_index": track_index,
                     "device_name": device_name,
                     "parameter_name": parameter_name
                 })
-                return json.dumps(result, indent=2)
+                return {"status": "ok", "data": result}
                 
             elif action == "draw_curve":
                 device_name = params.get("device_name")
@@ -161,8 +175,9 @@ def arrangement_automation(ctx: Context, action: str, track_index: int, params: 
                 required_params = ["device_name", "parameter_name", "start_time", "end_time", "start_value", "end_value"]
                 missing_params = [p for p in required_params if params.get(p) is None]
                 if missing_params:
-                    return f"Error: {', '.join(missing_params)} are required for draw_curve action"
+                    return {"status": "error", "message": f"Missing required params: {', '.join(missing_params)}", "action": action}
                     
+                ctx.info(f"Drawing automation curve t={track_index} device='{device_name}' param='{parameter_name}' {start_time}->{end_time} {start_value}->{end_value} type={curve_type} points={num_points}")
                 result = ableton.send_command("draw_automation_curve", {
                     "track_index": track_index,
                     "device_name": device_name,
@@ -174,7 +189,7 @@ def arrangement_automation(ctx: Context, action: str, track_index: int, params: 
                     "curve_type": curve_type,
                     "num_points": num_points
                 })
-                return json.dumps(result, indent=2)
+                return {"status": "ok", "data": result}
                 
             elif action == "add_points":
                 device_name = params.get("device_name")
@@ -182,9 +197,10 @@ def arrangement_automation(ctx: Context, action: str, track_index: int, params: 
                 points = params.get("points")
                 
                 if device_name is None or parameter_name is None or points is None:
-                    return "Error: device_name, parameter_name, and points are required for add_points action"
+                    return {"status": "error", "message": "device_name, parameter_name, and points are required", "action": action}
                     
                 point_list = json.loads(points) if isinstance(points, str) else points
+                ctx.info(f"Adding automation points t={track_index} device='{device_name}' param='{parameter_name}' count={len(point_list) if isinstance(point_list, list) else 'n/a'}")
                 result = ableton.send_command("add_automation_points", {
                     "track_index": track_index,
                     "device_name": device_name,
@@ -192,17 +208,21 @@ def arrangement_automation(ctx: Context, action: str, track_index: int, params: 
                     "points": point_list,
                     "target": "arrangement"
                 })
-                return json.dumps(result, indent=2)
+                return {"status": "ok", "data": result}
                 
             else:
-                return f"Error: Unknown action '{action}'. Available actions: get, set, clear, draw_curve, add_points"
+                return {"status": "error", "message": "Unknown action", "action": str(action)}
             
     except Exception as e:
-        logger.error(f"Error in arrangement_automation: {str(e)}")
-        return f"Error in arrangement_automation: {str(e)}"
+        ctx.error(f"Error in arrangement_automation: {str(e)}")
+        return {"status": "error", "message": str(e)}
 
 @mcp.tool()
-def automation_recording(ctx: Context, action: str, params: Optional[Dict[str, Any]] = None) -> str:
+def automation_recording(
+    ctx: Context,
+    action: Literal["start", "stop", "get_status"],
+    params: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
     """
     Control automation recording.
     
@@ -221,22 +241,25 @@ def automation_recording(ctx: Context, action: str, params: Optional[Dict[str, A
             
             if action == "start":
                 track_index = params.get("track_index")
+                ctx.info(f"Starting automation recording track_index={track_index}")
                 result = ableton.send_command("start_automation_recording", {
                     "track_index": track_index
                 })
-                return json.dumps(result, indent=2)
+                return {"status": "ok", "message": "Automation recording started", "data": result}
                 
             elif action == "stop":
+                ctx.info("Stopping automation recording")
                 result = ableton.send_command("stop_automation_recording", {})
-                return json.dumps(result, indent=2)
+                return {"status": "ok", "data": result}
                 
             elif action == "get_status":
+                ctx.info("Getting automation recording status")
                 result = ableton.send_command("get_automation_recording_status", {})
-                return json.dumps(result, indent=2)
+                return {"status": "ok", "data": result}
                 
             else:
-                return f"Error: Unknown action '{action}'. Available actions: start, stop, get_status"
+                return {"status": "error", "message": "Unknown action", "action": action}
             
     except Exception as e:
-        logger.error(f"Error in automation_recording: {str(e)}")
-        return f"Error in automation_recording: {str(e)}"
+        ctx.error(f"Error in automation_recording: {str(e)}")
+        return {"status": "error", "message": str(e), "error_code": "automation_recording_error"}

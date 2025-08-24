@@ -77,21 +77,31 @@ class AutomationMixin:
             # Find the device and parameter
             device, parameter = self._get_device_and_parameter(track, device_name, parameter_name)
             
-            # Get envelope data if it exists
+            # Get envelope data if it exists (support modulation vs automation and API variants)
             envelope_data = []
             try:
-                # Try to get the automation envelope for this parameter
-                if hasattr(clip, 'automation_envelope'):
+                envelope = None
+                # Prefer clip modulation envelope for Session clip parameter control
+                if hasattr(clip, 'modulation_envelope'):
+                    try:
+                        envelope = clip.modulation_envelope(parameter)
+                    except Exception:
+                        envelope = None
+                if envelope is None and hasattr(clip, 'automation_envelope'):
                     envelope = clip.automation_envelope(parameter)
-                    if envelope is not None:
-                        # Extract envelope points
+                if envelope is not None:
+                    # Prefer len()/indexable style if available
+                    try:
                         for i in range(len(envelope)):
                             point = envelope[i]
-                            envelope_data.append({
-                                "time": point.time,
-                                "value": point.value
-                            })
-            except:
+                            envelope_data.append({"time": point.time, "value": point.value})
+                    except Exception:
+                        # Fallback: some APIs expose a points list/iterable
+                        pts = getattr(envelope, 'points', None) or getattr(envelope, 'control_points', None)
+                        if pts is not None:
+                            for p in pts:
+                                envelope_data.append({"time": p.time, "value": p.value})
+            except Exception:
                 # If envelope doesn't exist or can't be accessed, just return empty data
                 pass
             
@@ -142,24 +152,93 @@ class AutomationMixin:
             # Sort points by time
             envelope_points.sort(key=lambda x: x['time'])
             
-            # Create or update the envelope using correct Ableton Live API
+            # Create or update the envelope using robust handling of API differences
             try:
-                # Get or create the automation envelope for this parameter
-                if hasattr(clip, 'automation_envelope'):
+                envelope = None
+                # Prefer modulation envelope for clip envelopes
+                if hasattr(clip, 'modulation_envelope'):
+                    try:
+                        envelope = clip.modulation_envelope(parameter)
+                    except Exception:
+                        envelope = None
+                if envelope is None and hasattr(clip, 'automation_envelope'):
                     envelope = clip.automation_envelope(parameter)
-                    if envelope is not None:
-                        # Clear existing automation points
+                if envelope is not None:
+                    # Clear existing automation points
+                    try:
                         if hasattr(envelope, 'clear_all'):
                             envelope.clear_all()
                         elif hasattr(envelope, 'clear'):
                             envelope.clear()
-                        
+                    except Exception as clear_err:
+                        self.log_message(f"Warning: Could not clear existing envelope: {clear_err}")
+
+                    # Add new automation points
+                    for idx, point in enumerate(envelope_points):
+                        start_time = point['time']
+                        # Duration to next point or small epsilon or to clip end
+                        duration = 0.0
+                        if idx < len(envelope_points) - 1:
+                            nxt = envelope_points[idx + 1]['time']
+                            duration = max(0.0, float(nxt) - float(start_time))
+                        elif isinstance(clip.end_marker, (int, float)):
+                            duration = max(0.0, float(clip.end_marker) - float(start_time))
+                        if duration == 0.0:
+                            duration = 0.01  # minimal step
+                        # Determine clip end for duration calc
+                        clip_end = getattr(clip, 'length', None)
                         # Add new automation points
-                        for point in envelope_points:
-                            if hasattr(envelope, 'insert_step'):
-                                envelope.insert_step(point['time'], point['value'])
-                            elif hasattr(envelope, 'add_point'):
-                                envelope.add_point(point['time'], point['value'])
+                        for idx, point in enumerate(envelope_points):
+                            start_time = point['time']
+                            # Duration to next point or small epsilon or to clip end
+                            duration = 0.0
+                            if idx < len(envelope_points) - 1:
+                                nxt = envelope_points[idx + 1]['time']
+                                duration = max(0.0, float(nxt) - float(start_time))
+                            elif isinstance(clip_end, (int, float)):
+                                duration = max(0.0, float(clip_end) - float(start_time))
+                            if duration == 0.0:
+                                duration = 0.01  # minimal step
+
+                            value = point['value']
+
+                            # Try common variants: insert_step with 3 args, then 2 args, then add_point
+                            inserted = False
+                            try:
+                                if hasattr(envelope, 'insert_step'):
+                                    try:
+                                        envelope.insert_step(start_time, duration, value)
+                                        inserted = True
+                                    except TypeError:
+                                        # Some variants may accept only (time, value)
+                                        envelope.insert_step(start_time, value)
+                                        inserted = True
+                            except Exception as ins_err:
+                                # Fall through to add_point
+                                self.log_message(f"insert_step failed, trying add_point: {ins_err}")
+
+                            if not inserted and hasattr(envelope, 'add_point'):
+                                try:
+                                    envelope.add_point(start_time, value)
+                                    inserted = True
+                                except Exception as add_err:
+                                    self.log_message(f"add_point failed: {add_err}")
+
+                            if not inserted:
+                                # As a last resort, try a generic point API if exposed
+                                try:
+                                    if hasattr(envelope, 'insert_point'):
+                                        envelope.insert_point(start_time, value)
+                                        inserted = True
+                                except Exception as ins2_err:
+                                    self.log_message(f"insert_point failed: {ins2_err}")
+
+                        # Optionally sort/commit if API supports it
+                        try:
+                            if hasattr(envelope, 'commit'):
+                                envelope.commit()
+                        except Exception:
+                            pass
             except Exception as envelope_error:
                 # If envelope manipulation fails, log it but don't fail the entire operation
                 self.log_message(f"Warning: Could not set envelope points: {str(envelope_error)}")

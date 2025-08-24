@@ -270,7 +270,7 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                                  "create_clip", "add_notes_to_clip", "remove_notes_extended", "set_clip_name", "set_clip_length", "set_clip_loop", "fire_clip", "stop_clip",
                                  "load_audio_sample", "load_simpler_with_sample", "arm_track", "start_recording", "stop_recording",
                                  "set_tempo", "fire_clip", "stop_clip",
-                                 "start_playback", "stop_playback", "load_browser_item", "create_return_track", "set_send_level", "set_track_volume",
+                                 "start_playback", "stop_playback", "load_browser_item", "create_return_track", "set_send_level", "set_track_volume", "set_track_pan",
                                  "set_device_parameter", "set_eq_band", "set_eq_global", "apply_eq_preset",
                                  "set_track_monitoring", "set_track_input_routing", "set_sidechain_routing",
                                  "set_clip_envelope", "clear_clip_envelope", "set_arrangement_automation", "clear_arrangement_automation",
@@ -374,6 +374,11 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                             track_index = params.get("track_index", 0)
                             value = params.get("value", 0.0)
                             result = self._set_track_volume(track_index, value)
+                        elif command_type == "set_track_pan":
+                            track_index = params.get("track_index", 0)
+                            # Accept both 'value' and 'pan' for compatibility with server
+                            value = params.get("value", params.get("pan", 0.0))
+                            result = self._set_track_pan(track_index, value)
                         elif command_type == "set_device_parameter":
                             track_index = params.get("track_index", 0)
                             device_index = params.get("device_index", 0)

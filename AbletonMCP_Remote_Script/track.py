@@ -45,6 +45,27 @@ class TrackMixin:
             # Determine if this is a return track
             is_return_track = track_index >= len(self._song.tracks)
             
+            # Gather send info (for regular tracks; return tracks don't have sends)
+            sends = []
+            try:
+                if not is_return_track and hasattr(track.mixer_device, 'sends'):
+                    for send_index, send in enumerate(track.mixer_device.sends):
+                        return_name = ""
+                        try:
+                            if send_index < len(self._song.return_tracks):
+                                return_name = self._song.return_tracks[send_index].name
+                        except Exception:
+                            # Be resilient if return track lookup fails
+                            return_name = ""
+                        sends.append({
+                            "index": send_index,
+                            "value": send.value,
+                            "return_track_name": return_name
+                        })
+            except Exception:
+                # If anything goes wrong collecting sends, keep going without them
+                sends = []
+
             # Create base track info
             track_info = {
                 "index": track_index,
@@ -57,7 +78,8 @@ class TrackMixin:
                 "panning": track.mixer_device.panning.value,
                 "clip_slots": clip_slots,
                 "devices": devices,
-                "is_return_track": is_return_track
+                "is_return_track": is_return_track,
+                "sends": sends
             }
             
             # Add arm property only for regular tracks (not return tracks)
@@ -171,6 +193,41 @@ class TrackMixin:
             return result
         except Exception as e:
             self.log_message("Error setting track volume: " + str(e))
+            self.log_message(traceback.format_exc())
+            raise
+    
+    def _set_track_pan(self, track_index, value):
+        """Set the panning of a track
+        
+        Args:
+            track_index: Index of the track
+            value: Pan value (-1.0 left to 1.0 right)
+        
+        Returns:
+            Dictionary with track info and new panning value
+        """
+        try:
+            # Get the track using the helper function that handles return tracks
+            track = get_track_by_index(self._song, track_index)
+            
+            # Clamp to [-1.0, 1.0] and set directly (Live API pan is -1..1 where 0.0 is center)
+            try:
+                v = float(value)
+            except Exception:
+                v = 0.0
+            if v < -1.0:
+                v = -1.0
+            if v > 1.0:
+                v = 1.0
+            track.mixer_device.panning.value = v
+            
+            result = {
+                "track_name": track.name,
+                "panning": track.mixer_device.panning.value
+            }
+            return result
+        except Exception as e:
+            self.log_message("Error setting track panning: " + str(e))
             self.log_message(traceback.format_exc())
             raise
     

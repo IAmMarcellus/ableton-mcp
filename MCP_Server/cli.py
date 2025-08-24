@@ -14,8 +14,6 @@ import subprocess
 
 from .utils import is_ableton_running
 
-from .server import mcp, main as server_main
-
 # Configure logging
 logger = logging.getLogger("AbletonMCP-CLI")
 
@@ -53,6 +51,13 @@ def parse_args(args: Optional[List[str]] = None) -> argparse.Namespace:
         "--debug", 
         action="store_true", 
         help="Enable debug logging"
+    )
+    server_parser.add_argument(
+        "--transport",
+        type=str,
+        choices=["stdio", "http", "sse"],
+        default="stdio",
+        help="Transport to run the MCP server on (default: stdio)"
     )
     server_parser.add_argument(
         "--pool-size",
@@ -101,13 +106,19 @@ def show_info() -> None:
     """Show information about the MCP server."""
     print(f"Ableton MCP v{get_version()}")
     print("\nAvailable MCP functions:")
-    
-    # Get all registered functions from the MCP server
-    functions = mcp.list_functions()
-    for func in functions:
-        print(f"  - {func}")
-    
-    print("\nFor more information, start the server and visit http://localhost:8000/docs")
+    try:
+        # Import server lazily to avoid FastMCP import during non-server commands
+        from .server import mcp  # type: ignore
+        # Try to list functions if available
+        if hasattr(mcp, "list_functions"):
+            functions = mcp.list_functions()  # type: ignore[attr-defined]
+            for func in functions:
+                print(f"  - {func}")
+        else:
+            print("  (function listing not available in this FastMCP version)")
+    except Exception as e:
+        print(f"  Could not introspect functions: {e}")
+    print("\nTip: run 'ableton-mcp server --debug' to see registered tools in logs.")
 
 def find_ableton_script_path() -> Optional[str]:
     """
@@ -414,6 +425,7 @@ def main() -> None:
         # Set environment variables for the server
         os.environ["MCP_HOST"] = args.host
         os.environ["MCP_PORT"] = str(args.port)
+        os.environ["MCP_TRANSPORT"] = args.transport
         # Optional tuning for connection pool
         if args.pool_size is not None:
             os.environ["ABLETON_MCP_POOL_SIZE"] = str(args.pool_size)
@@ -421,6 +433,7 @@ def main() -> None:
             os.environ["ABLETON_MCP_POOL_TIMEOUT"] = str(args.pool_timeout)
         
         # Run the server
+        from .server import main as server_main  # Lazy import
         server_main()
     
     elif args.command == "version":
