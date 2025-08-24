@@ -59,7 +59,7 @@ class AutomationMixin:
         
         return device, parameter
     
-    def _get_clip_envelope(self, track_index, clip_index, device_name, parameter_name):
+    def _get_clip_envelope(self, track_index, clip_index, device_name, parameter_name, target_preference=None):
         """Get automation envelope data for a parameter within a clip"""
         try:
             track = get_track_by_index(self._song, track_index)
@@ -73,22 +73,84 @@ class AutomationMixin:
                 raise ValueError(f"No clip found at index {clip_index}")
             
             clip = clip_slot.clip
+
+            # Hint Live to focus this clip slot and select related UI (some versions expose envelopes only when highlighted)
+            try:
+                if hasattr(self._song, 'view') and hasattr(self._song.view, 'highlighted_clip_slot'):
+                    self._song.view.highlighted_clip_slot = clip_slot
+                if hasattr(self._song.view, 'detail_clip'):
+                    self._song.view.detail_clip = clip
+                # Select the track and device/parameter as additional hints
+                try:
+                    if hasattr(self._song.view, 'selected_track'):
+                        self._song.view.selected_track = track
+                    device, parameter = self._get_device_and_parameter(track, device_name, parameter_name)
+                    if device_name.lower() != 'mixer' and hasattr(self._song.view, 'selected_device'):
+                        self._song.view.selected_device = device
+                    if hasattr(self._song.view, 'selected_parameter'):
+                        self._song.view.selected_parameter = parameter
+                    # Clip UI hints
+                    if hasattr(clip, 'view'):
+                        if hasattr(clip.view, 'show_envelope'):
+                            try:
+                                clip.view.show_envelope()
+                            except Exception:
+                                pass
+                        if hasattr(clip.view, 'select_parameter'):
+                            try:
+                                clip.view.select_parameter(parameter)
+                            except Exception:
+                                pass
+                except Exception:
+                    pass
+            except Exception:
+                pass
             
             # Find the device and parameter
             device, parameter = self._get_device_and_parameter(track, device_name, parameter_name)
             
-            # Get envelope data if it exists (support modulation vs automation and API variants)
+            # Get envelope data if it exists. Optionally force automation vs modulation based on target_preference.
             envelope_data = []
             try:
                 envelope = None
-                # Prefer clip modulation envelope for Session clip parameter control
-                if hasattr(clip, 'modulation_envelope'):
-                    try:
-                        envelope = clip.modulation_envelope(parameter)
-                    except Exception:
-                        envelope = None
-                if envelope is None and hasattr(clip, 'automation_envelope'):
-                    envelope = clip.automation_envelope(parameter)
+                pref = (target_preference or "").lower() if isinstance(target_preference, (str, bytes)) else None
+                def try_automation():
+                    env = None
+                    if hasattr(clip, 'automation_envelope'):
+                        try:
+                            env = clip.automation_envelope(parameter)
+                        except Exception:
+                            env = None
+                    return env
+                def try_modulation():
+                    env = None
+                    if hasattr(clip, 'modulation_envelope'):
+                        try:
+                            # Select parameter in UI to hint Live to expose envelope
+                            try:
+                                if hasattr(self._song.view, 'selected_parameter'):
+                                    self._song.view.selected_parameter = parameter
+                            except Exception:
+                                pass
+                            env = clip.modulation_envelope(parameter)
+                        except Exception:
+                            env = None
+                    return env
+                if pref == 'automation':
+                    envelope = try_automation()
+                elif pref == 'modulation':
+                    envelope = try_modulation()
+                else:
+                    # Default behavior: prefer automation first then fallback to modulation
+                    envelope = try_automation()
+                    if envelope is None:
+                        envelope = try_modulation()
+                try:
+                    # Lightweight capability logging
+                    env_type = type(envelope).__name__ if envelope is not None else 'None'
+                    self.log_message(f"Clip envelope acquired type={env_type} has_add_point={hasattr(envelope,'add_point') if envelope else False}")
+                except Exception:
+                    pass
                 if envelope is not None:
                     # Prefer len()/indexable style if available
                     try:
@@ -99,8 +161,34 @@ class AutomationMixin:
                         # Fallback: some APIs expose a points list/iterable
                         pts = getattr(envelope, 'points', None) or getattr(envelope, 'control_points', None)
                         if pts is not None:
-                            for p in pts:
-                                envelope_data.append({"time": p.time, "value": p.value})
+                            try:
+                                for p in pts:
+                                    envelope_data.append({"time": p.time, "value": p.value})
+                            except Exception:
+                                pass
+                        # Try get_point_count()/get_point(i)
+                        if not envelope_data:
+                            try:
+                                count = envelope.get_point_count()
+                                for i in range(int(count)):
+                                    pt = envelope.get_point(i)
+                                    # Support tuple or object
+                                    if isinstance(pt, tuple) and len(pt) >= 2:
+                                        envelope_data.append({"time": pt[0], "value": pt[1]})
+                                    else:
+                                        envelope_data.append({"time": pt.time, "value": pt.value})
+                            except Exception:
+                                pass
+                        # Try iter_points()
+                        if not envelope_data and hasattr(envelope, 'iter_points'):
+                            try:
+                                for pt in envelope.iter_points():
+                                    if isinstance(pt, tuple) and len(pt) >= 2:
+                                        envelope_data.append({"time": pt[0], "value": pt[1]})
+                                    else:
+                                        envelope_data.append({"time": pt.time, "value": pt.value})
+                            except Exception:
+                                pass
             except Exception:
                 # If envelope doesn't exist or can't be accessed, just return empty data
                 pass
@@ -120,7 +208,7 @@ class AutomationMixin:
             self.log_message(traceback.format_exc())
             raise
     
-    def _set_clip_envelope(self, track_index, clip_index, device_name, parameter_name, envelope_points):
+    def _set_clip_envelope(self, track_index, clip_index, device_name, parameter_name, envelope_points, target_preference=None):
         """Set automation envelope points for a parameter within a clip"""
         try:
             track = get_track_by_index(self._song, track_index)
@@ -134,6 +222,37 @@ class AutomationMixin:
                 raise ValueError(f"No clip found at index {clip_index}")
             
             clip = clip_slot.clip
+
+            # Hint Live to focus this clip slot prior to write and select UI
+            try:
+                if hasattr(self._song, 'view') and hasattr(self._song.view, 'highlighted_clip_slot'):
+                    self._song.view.highlighted_clip_slot = clip_slot
+                if hasattr(self._song.view, 'detail_clip'):
+                    self._song.view.detail_clip = clip
+                # Select the track, device, and parameter to encourage envelope availability
+                try:
+                    if hasattr(self._song.view, 'selected_track'):
+                        self._song.view.selected_track = track
+                    device, parameter = self._get_device_and_parameter(track, device_name, parameter_name)
+                    if device_name.lower() != 'mixer' and hasattr(self._song.view, 'selected_device'):
+                        self._song.view.selected_device = device
+                    if hasattr(self._song.view, 'selected_parameter'):
+                        self._song.view.selected_parameter = parameter
+                    if hasattr(clip, 'view'):
+                        if hasattr(clip.view, 'show_envelope'):
+                            try:
+                                clip.view.show_envelope()
+                            except Exception:
+                                pass
+                        if hasattr(clip.view, 'select_parameter'):
+                            try:
+                                clip.view.select_parameter(parameter)
+                            except Exception:
+                                pass
+                except Exception:
+                    pass
+            except Exception:
+                pass
             
             # Find the device and parameter
             device, parameter = self._get_device_and_parameter(track, device_name, parameter_name)
@@ -146,23 +265,77 @@ class AutomationMixin:
                 if not isinstance(point, dict) or 'time' not in point or 'value' not in point:
                     raise ValueError("Each envelope point must be a dict with 'time' and 'value' keys")
                 
-                # Clamp values to parameter range
+            # Clamp values to parameter range
+            for point in envelope_points:
                 point['value'] = max(parameter.min, min(parameter.max, point['value']))
             
             # Sort points by time
             envelope_points.sort(key=lambda x: x['time'])
+
+            # Short-circuit: programmatic insertion of clip envelope points is not officially supported without recording
+            return {
+                "track_name": track.name,
+                "clip_name": clip.name,
+                "device_name": device.name if hasattr(device, 'name') else "mixer",
+                "parameter_name": parameter.name,
+                "unsupported": True,
+                "message": (
+                    "Programmatic insertion of clip envelope breakpoints is not officially supported by the Live API. "
+                    "Use a supported workflow: (1) real-time recording by setting parameter values during playback; "
+                    "or (2) arrangement automation where applicable."
+                ),
+                "alternatives": {
+                    "real_time_recording": [
+                        "start automation recording",
+                        "start playback",
+                        "set device parameter values at scheduled times",
+                        "stop automation recording"
+                    ],
+                    "arrangement": [
+                        "use arrangement automation APIs to set points"
+                    ]
+                }
+            }
             
-            # Create or update the envelope using robust handling of API differences
+            # (Unreached due to unsupported short-circuit) Create or update the envelope using robust handling of API differences.
             try:
                 envelope = None
-                # Prefer modulation envelope for clip envelopes
-                if hasattr(clip, 'modulation_envelope'):
-                    try:
-                        envelope = clip.modulation_envelope(parameter)
-                    except Exception:
-                        envelope = None
-                if envelope is None and hasattr(clip, 'automation_envelope'):
-                    envelope = clip.automation_envelope(parameter)
+                pref = (target_preference or "").lower() if isinstance(target_preference, (str, bytes)) else None
+                def try_automation():
+                    env = None
+                    if hasattr(clip, 'automation_envelope'):
+                        try:
+                            env = clip.automation_envelope(parameter)
+                        except Exception:
+                            env = None
+                    return env
+                def try_modulation():
+                    env = None
+                    if hasattr(clip, 'modulation_envelope'):
+                        try:
+                            # Select parameter in UI to hint Live to expose envelope
+                            try:
+                                if hasattr(self._song.view, 'selected_parameter'):
+                                    self._song.view.selected_parameter = parameter
+                            except Exception:
+                                pass
+                            env = clip.modulation_envelope(parameter)
+                        except Exception:
+                            env = None
+                    return env
+                if pref == 'automation':
+                    envelope = try_automation()
+                elif pref == 'modulation':
+                    envelope = try_modulation()
+                else:
+                    envelope = try_automation()
+                    if envelope is None:
+                        envelope = try_modulation()
+                try:
+                    env_type = type(envelope).__name__ if envelope is not None else 'None'
+                    self.log_message(f"Clip envelope (write) type={env_type} has_insert_step={hasattr(envelope,'insert_step') if envelope else False} has_add_point={hasattr(envelope,'add_point') if envelope else False}")
+                except Exception:
+                    pass
                 if envelope is not None:
                     # Clear existing automation points
                     try:
@@ -172,91 +345,91 @@ class AutomationMixin:
                             envelope.clear()
                     except Exception as clear_err:
                         self.log_message(f"Warning: Could not clear existing envelope: {clear_err}")
-
-                    # Add new automation points
+                    # Add new automation points (single loop)
+                    clip_end = getattr(clip, 'length', None)
                     for idx, point in enumerate(envelope_points):
-                        start_time = point['time']
+                        start_time = float(point['time'])
                         # Duration to next point or small epsilon or to clip end
-                        duration = 0.0
                         if idx < len(envelope_points) - 1:
-                            nxt = envelope_points[idx + 1]['time']
-                            duration = max(0.0, float(nxt) - float(start_time))
-                        elif isinstance(clip.end_marker, (int, float)):
-                            duration = max(0.0, float(clip.end_marker) - float(start_time))
+                            nxt = float(envelope_points[idx + 1]['time'])
+                            duration = max(0.0, nxt - start_time)
+                        elif isinstance(clip_end, (int, float)):
+                            duration = max(0.0, float(clip_end) - start_time)
+                        else:
+                            duration = 0.01
                         if duration == 0.0:
                             duration = 0.01  # minimal step
-                        # Determine clip end for duration calc
-                        clip_end = getattr(clip, 'length', None)
-                        # Add new automation points
-                        for idx, point in enumerate(envelope_points):
-                            start_time = point['time']
-                            # Duration to next point or small epsilon or to clip end
-                            duration = 0.0
-                            if idx < len(envelope_points) - 1:
-                                nxt = envelope_points[idx + 1]['time']
-                                duration = max(0.0, float(nxt) - float(start_time))
-                            elif isinstance(clip_end, (int, float)):
-                                duration = max(0.0, float(clip_end) - float(start_time))
-                            if duration == 0.0:
-                                duration = 0.01  # minimal step
 
-                            value = point['value']
+                        value = point['value']
 
-                            # Try common variants: insert_step with 3 args, then 2 args, then add_point
-                            inserted = False
+                        # Prefer add_point for clip modulation envelopes; then insert_point; then insert_step as fallback
+                        inserted = False
+                        if hasattr(envelope, 'add_point'):
                             try:
-                                if hasattr(envelope, 'insert_step'):
-                                    try:
-                                        envelope.insert_step(start_time, duration, value)
-                                        inserted = True
-                                    except TypeError:
-                                        # Some variants may accept only (time, value)
-                                        envelope.insert_step(start_time, value)
-                                        inserted = True
-                            except Exception as ins_err:
-                                # Fall through to add_point
-                                self.log_message(f"insert_step failed, trying add_point: {ins_err}")
+                                envelope.add_point(start_time, value)
+                                inserted = True
+                            except Exception as add_err:
+                                self.log_message(f"add_point failed: {add_err}")
 
-                            if not inserted and hasattr(envelope, 'add_point'):
+                        if not inserted and hasattr(envelope, 'insert_point'):
+                            try:
+                                envelope.insert_point(start_time, value)
+                                inserted = True
+                            except Exception as ins2_err:
+                                self.log_message(f"insert_point failed: {ins2_err}")
+
+                        if not inserted and hasattr(envelope, 'insert_step'):
+                            try:
                                 try:
-                                    envelope.add_point(start_time, value)
+                                    envelope.insert_step(start_time, duration, value)
                                     inserted = True
-                                except Exception as add_err:
-                                    self.log_message(f"add_point failed: {add_err}")
+                                except TypeError:
+                                    envelope.insert_step(start_time, value)
+                                    inserted = True
+                            except Exception as ins_err:
+                                self.log_message(f"insert_step failed: {ins_err}")
 
-                            if not inserted:
-                                # As a last resort, try a generic point API if exposed
-                                try:
-                                    if hasattr(envelope, 'insert_point'):
-                                        envelope.insert_point(start_time, value)
-                                        inserted = True
-                                except Exception as ins2_err:
-                                    self.log_message(f"insert_point failed: {ins2_err}")
+                        # Additional fallback seen in some Live API variants
+                        if not inserted and hasattr(envelope, 'create_point'):
+                            try:
+                                envelope.create_point(start_time, value)
+                                inserted = True
+                            except Exception as cp_err:
+                                self.log_message(f"create_point failed: {cp_err}")
 
-                        # Optionally sort/commit if API supports it
-                        try:
-                            if hasattr(envelope, 'commit'):
-                                envelope.commit()
-                        except Exception:
-                            pass
+                    # Optionally sort/commit if API supports it
+                    try:
+                        if hasattr(envelope, 'commit'):
+                            envelope.commit()
+                    except Exception:
+                        pass
             except Exception as envelope_error:
                 # If envelope manipulation fails, log it but don't fail the entire operation
                 self.log_message(f"Warning: Could not set envelope points: {str(envelope_error)}")
             
-            return {
-                "track_name": track.name,
-                "clip_name": clip.name,
-                "device_name": device.name if hasattr(device, 'name') else "mixer",
-                "parameter_name": parameter.name,
-                "points_added": len(envelope_points),
-                "envelope_points": envelope_points
-            }
+            # Re-read to confirm what actually persisted
+            try:
+                confirmed = self._get_clip_envelope(track_index, clip_index, device_name, parameter_name, target_preference)
+            except Exception as confirm_err:
+                confirmed = {
+                    "track_name": track.name,
+                    "clip_name": clip.name,
+                    "device_name": device.name if hasattr(device, 'name') else "mixer",
+                    "parameter_name": parameter.name,
+                    "envelope_points": [],
+                }
+                self.log_message(f"Warning: Could not confirm clip envelope write: {confirm_err}")
+
+            # If nothing came back, include a hint to check Live API expectations
+            if not confirmed.get("envelope_points"):
+                confirmed["note"] = "No points detected after write. Clip envelopes may require modulation_envelope on this Live version or clip selection."
+            return confirmed
         except Exception as e:
             self.log_message("Error setting clip envelope: " + str(e))
             self.log_message(traceback.format_exc())
             raise
     
-    def _clear_clip_envelope(self, track_index, clip_index, device_name, parameter_name):
+    def _clear_clip_envelope(self, track_index, clip_index, device_name, parameter_name, target_preference=None):
         """Clear automation envelope for a parameter within a clip"""
         try:
             track = get_track_by_index(self._song, track_index)
@@ -268,28 +441,54 @@ class AutomationMixin:
             clip_slot = track.clip_slots[clip_index]
             if not clip_slot.has_clip:
                 raise ValueError(f"No clip found at index {clip_index}")
-            
             clip = clip_slot.clip
-            
+
             # Find the device and parameter
             device, parameter = self._get_device_and_parameter(track, device_name, parameter_name)
-            
-            # Clear the envelope
-            try:
-                if hasattr(clip, 'automation_envelope'):
-                    envelope = clip.automation_envelope(parameter)
-                    if envelope is not None:
-                        envelope.clear_all()
-            except:
-                # If envelope doesn't exist, that's fine - nothing to clear
-                pass
+
+            pref = (target_preference or "").lower() if isinstance(target_preference, (str, bytes)) else None
+
+            def clear_env(env):
+                try:
+                    if env is None:
+                        return False
+                    if hasattr(env, 'clear_all'):
+                        env.clear_all()
+                        return True
+                    if hasattr(env, 'clear'):
+                        env.clear()
+                        return True
+                except Exception:
+                    pass
+                return False
+
+            def get_auto_env():
+                try:
+                    return clip.automation_envelope(parameter) if hasattr(clip, 'automation_envelope') else None
+                except Exception:
+                    return None
+
+            def get_mod_env():
+                try:
+                    return clip.modulation_envelope(parameter) if hasattr(clip, 'modulation_envelope') else None
+                except Exception:
+                    return None
+
+            cleared = False
+            if pref == 'automation':
+                cleared = clear_env(get_auto_env()) or clear_env(get_mod_env())
+            elif pref == 'modulation':
+                cleared = clear_env(get_mod_env()) or clear_env(get_auto_env())
+            else:
+                # Default: try modulation first, then automation
+                cleared = clear_env(get_mod_env()) or clear_env(get_auto_env())
             
             return {
                 "track_name": track.name,
                 "clip_name": clip.name,
                 "device_name": device.name if hasattr(device, 'name') else "mixer",
                 "parameter_name": parameter.name,
-                "envelope_cleared": True
+                "envelope_cleared": cleared
             }
         except Exception as e:
             self.log_message("Error clearing clip envelope: " + str(e))
@@ -304,18 +503,49 @@ class AutomationMixin:
             # Find the device and parameter
             device, parameter = self._get_device_and_parameter(track, device_name, parameter_name)
             
-            # Get automation envelope from arrangement
+            # Get automation envelope from arrangement with robust parsing
             envelope_data = []
-            if hasattr(parameter, 'automation_envelope'):
-                envelope = parameter.automation_envelope
-                
-                # Extract envelope points
-                for i in range(len(envelope)):
-                    point = envelope[i]
-                    envelope_data.append({
-                        "time": point.time,
-                        "value": point.value
-                    })
+            try:
+                envelope = None
+                if hasattr(parameter, 'automation_envelope'):
+                    envelope = parameter.automation_envelope
+                if envelope is not None:
+                    # Try len()/indexing first
+                    try:
+                        for i in range(len(envelope)):
+                            point = envelope[i]
+                            envelope_data.append({"time": point.time, "value": point.value})
+                    except Exception:
+                        # Try common collections
+                        pts = getattr(envelope, 'points', None) or getattr(envelope, 'control_points', None)
+                        if pts is not None:
+                            try:
+                                for p in pts:
+                                    envelope_data.append({"time": p.time, "value": p.value})
+                            except Exception:
+                                pass
+                        if not envelope_data:
+                            try:
+                                count = envelope.get_point_count()
+                                for i in range(int(count)):
+                                    pt = envelope.get_point(i)
+                                    if isinstance(pt, tuple) and len(pt) >= 2:
+                                        envelope_data.append({"time": pt[0], "value": pt[1]})
+                                    else:
+                                        envelope_data.append({"time": pt.time, "value": pt.value})
+                            except Exception:
+                                pass
+                        if not envelope_data and hasattr(envelope, 'iter_points'):
+                            try:
+                                for pt in envelope.iter_points():
+                                    if isinstance(pt, tuple) and len(pt) >= 2:
+                                        envelope_data.append({"time": pt[0], "value": pt[1]})
+                                    else:
+                                        envelope_data.append({"time": pt.time, "value": pt.value})
+                            except Exception:
+                                pass
+            except Exception:
+                pass
             
             return {
                 "track_name": track.name,
@@ -355,21 +585,70 @@ class AutomationMixin:
             envelope_points.sort(key=lambda x: x['time'])
             
             # Set automation in arrangement view
-            # Note: This requires automation mode to be enabled
+            # Note: This may require automation mode to be enabled in some Live versions
             if hasattr(parameter, 'automation_envelope'):
                 envelope = parameter.automation_envelope
-                envelope.clear_all()
-                
-                for point in envelope_points:
-                    envelope.insert_step(point['time'], point['value'])
-            
-            return {
-                "track_name": track.name,
-                "device_name": device.name if hasattr(device, 'name') else "mixer",
-                "parameter_name": parameter.name,
-                "points_added": len(envelope_points),
-                "envelope_points": envelope_points
-            }
+                try:
+                    if hasattr(envelope, 'clear_all'):
+                        envelope.clear_all()
+                    elif hasattr(envelope, 'clear'):
+                        envelope.clear()
+                except Exception as clear_err:
+                    self.log_message(f"Warning: Could not clear arrangement envelope: {clear_err}")
+
+                # Insert points with robust API handling
+                # Derive simple duration between points for insert_step 3-arg variant
+                for idx, point in enumerate(envelope_points):
+                    start_time = float(point['time'])
+                    if idx < len(envelope_points) - 1:
+                        nxt = float(envelope_points[idx + 1]['time'])
+                        duration = max(0.0, nxt - start_time)
+                    else:
+                        duration = 0.01
+                    value = point['value']
+
+                    inserted = False
+                    try:
+                        if hasattr(envelope, 'insert_step'):
+                            try:
+                                envelope.insert_step(start_time, duration, value)
+                                inserted = True
+                            except TypeError:
+                                envelope.insert_step(start_time, value)
+                                inserted = True
+                    except Exception as ins_err:
+                        self.log_message(f"arrangement insert_step failed, trying add_point: {ins_err}")
+
+                    if not inserted and hasattr(envelope, 'add_point'):
+                        try:
+                            envelope.add_point(start_time, value)
+                            inserted = True
+                        except Exception as add_err:
+                            self.log_message(f"arrangement add_point failed: {add_err}")
+
+                    if not inserted and hasattr(envelope, 'insert_point'):
+                        try:
+                            envelope.insert_point(start_time, value)
+                            inserted = True
+                        except Exception as ins2_err:
+                            self.log_message(f"arrangement insert_point failed: {ins2_err}")
+            # Confirm by re-reading arrangement automation
+            try:
+                confirmed = self._get_arrangement_automation(track_index, device_name, parameter_name)
+            except Exception as confirm_err:
+                confirmed = {
+                    "track_name": track.name,
+                    "device_name": device.name if hasattr(device, 'name') else "mixer",
+                    "parameter_name": parameter.name,
+                    "envelope_points": [],
+                }
+                self.log_message(f"Warning: Could not confirm arrangement automation write: {confirm_err}")
+
+            if not confirmed.get("envelope_points"):
+                confirmed["note"] = "No arrangement points detected after write. Automation may require record-enabled automation or view focus in this Live version."
+
+            confirmed["points_added"] = len(envelope_points)
+            return confirmed
         except Exception as e:
             self.log_message("Error setting arrangement automation: " + str(e))
             self.log_message(traceback.format_exc())
@@ -404,6 +683,14 @@ class AutomationMixin:
         try:
             # Enable session automation recording
             self._song.session_automation_record = True
+            # Additionally arm global automation and arrangement if available
+            try:
+                if hasattr(self._song, 'automation_arm'):
+                    self._song.automation_arm = True
+                if hasattr(self._song, 'arrangement_automation_record'):
+                    self._song.arrangement_automation_record = True
+            except Exception:
+                pass
             
             # If specific track is provided, arm it for automation
             if track_index is not None:
@@ -414,6 +701,8 @@ class AutomationMixin:
             return {
                 "automation_recording": True,
                 "session_automation_record": self._song.session_automation_record,
+                "automation_arm": getattr(self._song, 'automation_arm', False),
+                "arrangement_automation_record": getattr(self._song, 'arrangement_automation_record', False),
                 "track_armed": track_index is not None
             }
         except Exception as e:

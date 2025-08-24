@@ -432,13 +432,15 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                             device_name = params.get("device_name", "")
                             parameter_name = params.get("parameter_name", "")
                             envelope_points = params.get("envelope_points", [])
-                            result = self._set_clip_envelope(track_index, clip_index, device_name, parameter_name, envelope_points)
+                            target_preference = params.get("target_preference", None)
+                            result = self._set_clip_envelope(track_index, clip_index, device_name, parameter_name, envelope_points, target_preference)
                         elif command_type == "clear_clip_envelope":
                             track_index = params.get("track_index", 0)
                             clip_index = params.get("clip_index", 0)
                             device_name = params.get("device_name", "")
                             parameter_name = params.get("parameter_name", "")
-                            result = self._clear_clip_envelope(track_index, clip_index, device_name, parameter_name)
+                            target_preference = params.get("target_preference", None)
+                            result = self._clear_clip_envelope(track_index, clip_index, device_name, parameter_name, target_preference)
                         elif command_type == "set_arrangement_automation":
                             track_index = params.get("track_index", 0)
                             device_name = params.get("device_name", "")
@@ -550,7 +552,8 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                 clip_index = params.get("clip_index", 0)
                 device_name = params.get("device_name", "")
                 parameter_name = params.get("parameter_name", "")
-                response["result"] = self._get_clip_envelope(track_index, clip_index, device_name, parameter_name)
+                target_preference = params.get("target_preference", None)
+                response["result"] = self._get_clip_envelope(track_index, clip_index, device_name, parameter_name, target_preference)
             elif command_type == "get_arrangement_automation":
                 track_index = params.get("track_index", 0)
                 device_name = params.get("device_name", "")
