@@ -21,7 +21,7 @@ def track_management(
         "ungroup",
         "get_group_info",
     ],
-    track_index: Optional[int] = None,
+    track_index: int = -1,
     params: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
@@ -63,7 +63,7 @@ def track_management(
                 return {"status": "ok", "message": "Tracks grouped", "data": {"track_indices": track_indices, "result": result}}
             
             # All other actions require track_index
-            if track_index is None:
+            if track_index < 0:
                 return {"status": "error", "message": f"track_index parameter is required for '{action}' action"}
             
             if action == "get_info":
