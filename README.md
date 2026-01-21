@@ -181,7 +181,7 @@ This project is based on the original [AbletonMCP](https://github.com/ahujasid/a
 
 ## License
 
-This project is licensed under the MIT License - see the LICENSE file for details.
+No license is granted. All rights reserved. See the `LICENSE` file for details.
 
 ## Disclaimer
 
