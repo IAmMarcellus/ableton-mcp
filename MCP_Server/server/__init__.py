@@ -57,6 +57,7 @@ from . import consolidated_effects  # noqa: F401, E402
 from . import consolidated_eq  # noqa: F401, E402
 from . import consolidated_browser  # noqa: F401, E402
 from . import consolidated_automation  # noqa: F401, E402
+from . import consolidated_audio_capture  # noqa: F401, E402
 
 # Note: MCP Resources support will be added in a future update
 # The FastMCP framework's resource API needs further investigation

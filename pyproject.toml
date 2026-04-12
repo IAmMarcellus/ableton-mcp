@@ -27,8 +27,11 @@ ableton-mcp = "MCP_Server.cli:main"
 requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
-[tool.setuptools]
-packages = ["MCP_Server"]
+[tool.setuptools.packages.find]
+include = ["MCP_Server*", "AbletonMCP_Remote_Script*"]
+
+[tool.setuptools.package-data]
+AbletonMCP_Remote_Script = ["MaxForLive/*"]
 
 [project.urls]
 "Homepage" = "https://github.com/itsuzef/ableton-mcp"

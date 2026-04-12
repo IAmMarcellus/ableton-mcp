@@ -20,6 +20,7 @@ from .track import TrackMixin
 from .device import DeviceMixin
 from .browser import BrowserMixin
 from .automation import AutomationMixin
+from .audio_capture import AudioCaptureMixin
 
 def get_ableton_connection_details(port: int = 9877) -> Tuple[str, int]:
     """Get the appropriate host and port for Ableton connection based on environment
@@ -73,7 +74,7 @@ def create_instance(c_instance):
     return AbletonMCP(c_instance)
 
 
-class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserMixin, AutomationMixin):
+class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserMixin, AutomationMixin, AudioCaptureMixin):
     """AbletonMCP Remote Script for Ableton Live - Modular Version"""
     
     def __init__(self, c_instance):
@@ -275,7 +276,8 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                                  "set_track_monitoring", "set_track_input_routing", "set_sidechain_routing",
                                  "set_clip_envelope", "clear_clip_envelope", "set_arrangement_automation", "clear_arrangement_automation",
                                  "start_automation_recording", "stop_automation_recording", "draw_automation_curve", "add_automation_points",
-                                 "group_tracks", "ungroup_tracks"]:
+                                 "group_tracks", "ungroup_tracks",
+                                 "prepare_audio_capture", "start_audio_capture", "finish_audio_capture"]:
                 # Use a thread-safe approach with a response queue
                 response_queue = queue.Queue()
                 
@@ -344,6 +346,12 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                             result = self._start_recording()
                         elif command_type == "stop_recording":
                             result = self._stop_recording()
+                        elif command_type == "prepare_audio_capture":
+                            result = self._prepare_audio_capture(params)
+                        elif command_type == "start_audio_capture":
+                            result = self._start_audio_capture(params)
+                        elif command_type == "finish_audio_capture":
+                            result = self._finish_audio_capture(params)
                         elif command_type == "set_tempo":
                             tempo = params.get("tempo", 120.0)
                             result = self._set_tempo(tempo)
@@ -491,7 +499,8 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                 
                 # Wait for the response with a timeout
                 try:
-                    task_response = response_queue.get(timeout=10.0)
+                    task_timeout = 25.0 if command_type in ["start_audio_capture", "finish_audio_capture"] else 10.0
+                    task_response = response_queue.get(timeout=task_timeout)
                     if task_response.get("status") == "error":
                         response["status"] = "error"
                         response["message"] = task_response.get("message", "Unknown error")
@@ -499,12 +508,14 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                         response["result"] = task_response.get("result", {})
                 except queue.Empty:
                     response["status"] = "error"
-                    response["message"] = "Operation timed out after 10 seconds - main thread may be busy"
+                    response["message"] = "Operation timed out after {0:g} seconds - main thread may be busy".format(task_timeout)
                     self.log_message(f"Timeout for command: {command_type}")
             elif command_type == "get_browser_item":
                 uri = params.get("uri", None)
                 path = params.get("path", None)
                 response["result"] = self._get_browser_item(uri, path)
+            elif command_type == "audio_capture_status":
+                response["result"] = self._audio_capture_status(params)
             elif command_type == "get_browser_categories":
                 category_type = params.get("category_type", "all")
                 response["result"] = self._get_browser_categories(category_type)

@@ -448,7 +448,8 @@ class AbletonConnection:
             "set_tempo", "fire_clip", "stop_clip", "start_playback", "stop_playback",
             "load_browser_item", "load_drum_kit", "set_device_parameter",
             "set_eq_band", "set_eq_global", "apply_eq_preset", "create_return_track",
-            "set_send_level", "set_track_volume"
+            "set_send_level", "set_track_volume",
+            "prepare_audio_capture", "start_audio_capture", "finish_audio_capture"
         ]
         
         try:
