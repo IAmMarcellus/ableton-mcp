@@ -444,11 +444,14 @@ class AbletonConnection:
         is_modifying_command = command_type in [
             "create_midi_track", "create_audio_track", "set_track_name",
             "create_clip", "add_notes_to_clip", "set_clip_name",
+            "set_clip_program_change", "send_clip_program_change", "send_native_program_change",
+            "inspect_clip_program_change_debug",
             "load_audio_sample", "load_simpler_with_sample", "arm_track", "start_recording", "stop_recording",
             "set_tempo", "fire_clip", "stop_clip", "start_playback", "stop_playback",
-            "load_browser_item", "load_drum_kit", "set_device_parameter",
-            "set_eq_band", "set_eq_global", "apply_eq_preset", "create_return_track",
+            "load_browser_item", "drum_rack_management", "set_device_parameter",
+            "select_plugin_preset", "set_eq_band", "set_eq_global", "apply_eq_preset", "create_return_track",
             "set_send_level", "set_track_volume",
+            "ensure_midi_program_change_bridge", "send_midi_program_change",
             "prepare_audio_capture", "start_audio_capture", "finish_audio_capture"
         ]
         

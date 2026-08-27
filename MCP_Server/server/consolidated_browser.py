@@ -8,6 +8,38 @@ from ..utils import format_tree
 
 logger = logging.getLogger("AbletonMCPServer")
 
+PLAYABLE_DEVICE_TYPES = {"plugin", "instrument_rack", "drum_device"}
+PLAYABLE_CLASS_NAMES = {
+    "drumgroupdevice",
+    "instrumentgroupdevice",
+    "plugindevice",
+    "mxdeviceinstrument",
+    "originalsimpler",
+    "multi-sampler",
+    "simpler",
+    "sampler",
+    "operator",
+    "wavetable",
+    "analog",
+    "collision",
+    "electric",
+    "tension",
+    "externalinstrument",
+}
+PLAYABLE_NAME_PARTS = {
+    "instrument rack",
+    "simpler",
+    "sampler",
+    "operator",
+    "wavetable",
+    "analog",
+    "collision",
+    "electric",
+    "tension",
+    "external instrument",
+}
+
+
 @mcp.tool()
 def browser_navigation(ctx: Context, action: str, params: Optional[Dict[str, Any]] = None) -> str:
     """
@@ -65,7 +97,7 @@ def browser_navigation(ctx: Context, action: str, params: Optional[Dict[str, Any
                            f"Available browser categories: {', '.join(available_cats)}")
                 
                 return json.dumps(result, indent=2)
-            
+
             else:
                 return f"Error: Unknown action '{action}'. Available actions: get_tree, get_items_at_path"
             
@@ -84,7 +116,7 @@ def browser_navigation(ctx: Context, action: str, params: Optional[Dict[str, Any
 @mcp.tool()
 def browser_loading(ctx: Context, action: str, params: Optional[Dict[str, Any]] = None) -> str:
     """
-    Load instruments and effects from the browser.
+    Load concrete browser items and check MIDI track playability.
     
     Parameters:
     - action: The action to perform
@@ -92,7 +124,8 @@ def browser_loading(ctx: Context, action: str, params: Optional[Dict[str, Any]] 
     
     Actions:
     - load_instrument_or_effect: Load an instrument or effect (params: {"track_index": int, "uri": str})
-    - load_drum_kit: Load a drum kit (params: {"track_index": int, "rack_uri": str, "kit_path": str})
+    - ensure_playable_instrument: Check whether a MIDI track has a playable device without loading anything
+      (params: {"track_index": int, "role": "drums"|"melodic", "note_pitches": List[int]})
     """
     try:
         with get_ableton_connection() as ableton:
@@ -119,51 +152,25 @@ def browser_loading(ctx: Context, action: str, params: Optional[Dict[str, Any]] 
                         devices = result.get("devices_after", [])
                         return f"Loaded instrument with URI '{uri}' on track {track_index}. Devices on track: {', '.join(devices)}"
                 else:
-                    return f"Failed to load instrument with URI '{uri}'"
+                    return f"Error: Failed to load instrument with URI '{uri}'"
                     
-            elif action == "load_drum_kit":
+            elif action == "ensure_playable_instrument":
                 track_index = params.get("track_index")
-                rack_uri = params.get("rack_uri")
-                kit_path = params.get("kit_path")
-                
-                if track_index is None or rack_uri is None or kit_path is None:
-                    return "Error: track_index, rack_uri, and kit_path parameters are required for load_drum_kit action"
-                    
-                # Step 1: Load the drum rack
-                result = ableton.send_command("load_browser_item", {
-                    "track_index": track_index,
-                    "item_uri": rack_uri
-                })
-                
-                if not result.get("loaded", False):
-                    return f"Failed to load drum rack with URI '{rack_uri}'"
-                
-                # Step 2: Get the drum kit items at the specified path
-                kit_result = ableton.send_command("get_browser_items_at_path", {
-                    "path": kit_path
-                })
-                
-                if "error" in kit_result:
-                    return f"Loaded drum rack but failed to find drum kit: {kit_result.get('error')}"
-                
-                # Step 3: Find a loadable drum kit
-                kit_items = kit_result.get("items", [])
-                loadable_kits = [item for item in kit_items if item.get("is_loadable", False)]
-                
-                if not loadable_kits:
-                    return f"Loaded drum rack but no loadable drum kits found at '{kit_path}'"
-                
-                # Step 4: Load the first loadable kit
-                kit_uri = loadable_kits[0].get("uri")
-                load_result = ableton.send_command("load_browser_item", {
-                    "track_index": track_index,
-                    "item_uri": kit_uri
-                })
-                
-                return f"Loaded drum rack and kit '{loadable_kits[0].get('name')}' on track {track_index}"
+                role = params.get("role", "melodic")
+                note_pitches = params.get("note_pitches", [])
+
+                if track_index is None:
+                    return "Error: track_index parameter is required for ensure_playable_instrument action"
+                if role not in ["drums", "melodic"]:
+                    return "Error: role must be either 'drums' or 'melodic'"
+                if not isinstance(note_pitches, list):
+                    return "Error: note_pitches must be a list of MIDI pitch numbers"
+
+                result = ensure_playable_instrument_on_track(ableton, track_index, role, note_pitches)
+                return json.dumps(result, indent=2)
                 
             else:
-                return f"Error: Unknown action '{action}'. Available actions: load_instrument_or_effect, load_drum_kit"
+                return f"Error: Unknown action '{action}'. Available actions: load_instrument_or_effect, ensure_playable_instrument"
             
     except Exception as e:
         error_msg = str(e)
@@ -175,4 +182,118 @@ def browser_loading(ctx: Context, action: str, params: Optional[Dict[str, Any]] 
             return f"Error: Could not access the Ableton Live application. Make sure Ableton Live is running and the Remote Script is loaded."
         else:
             logger.error(f"Error in browser_loading: {error_msg}")
-            return f"Error in browser_loading: {error_msg}"
+            return f"Error: Error in browser_loading: {error_msg}"
+
+
+def ensure_playable_instrument_on_track(ableton, track_index: int, role: str, note_pitches: list) -> Dict[str, Any]:
+    """Check whether a MIDI track has a device that can play incoming MIDI notes."""
+    track_info = ableton.send_command("get_track_info", {"track_index": track_index})
+    if track_info.get("is_midi_track") is False:
+        raise ValueError(f"Track {track_index} is not a MIDI track")
+
+    devices = track_info.get("devices", [])
+    playable = track_has_playable_device(track_info, role, note_pitches)
+
+    return {
+        "status": "ok" if playable else "warning",
+        "track_index": track_index,
+        "role": role,
+        "note_pitches": note_pitches,
+        "playable": playable,
+        "loaded": False,
+        "action": "already_playable" if playable else "not_playable",
+        "message": None
+        if playable
+        else unplayable_track_message(track_index, role, note_pitches, devices),
+        "loaded_item_name": None,
+        "loaded_item_uri": None,
+        "devices_after": devices,
+    }
+
+
+def track_has_playable_device(
+    track_info: Dict[str, Any],
+    role: str = "melodic",
+    note_pitches: Optional[list] = None,
+) -> bool:
+    devices = track_info.get("devices", [])
+    if role == "drums":
+        return track_has_playable_drum_device(devices, note_pitches or [])
+    return any(is_playable_device(device) for device in devices)
+
+
+def track_has_playable_drum_device(devices: list, note_pitches: list) -> bool:
+    drum_pitches = distinct_midi_pitches(note_pitches)
+    if len(drum_pitches) > 1:
+        return any(is_populated_drum_rack_device(device) for device in devices)
+    return any(
+        is_populated_drum_rack_device(device) or is_non_rack_playable_device(device)
+        for device in devices
+    )
+
+
+def is_playable_device(device: Dict[str, Any]) -> bool:
+    if is_drum_rack_device_info(device):
+        return is_populated_drum_rack_device(device)
+    return is_non_rack_playable_device(device)
+
+
+def is_non_rack_playable_device(device: Dict[str, Any]) -> bool:
+    if is_drum_rack_device_info(device):
+        return False
+    device_type = str(device.get("type", "")).lower()
+    class_name = str(device.get("class_name", "")).lower()
+    name = str(device.get("name", "")).lower()
+
+    if device_type in PLAYABLE_DEVICE_TYPES:
+        return True
+    if class_name in PLAYABLE_CLASS_NAMES:
+        return True
+    return any(part in name for part in PLAYABLE_NAME_PARTS)
+
+
+def is_drum_rack_device_info(device: Dict[str, Any]) -> bool:
+    device_type = str(device.get("type", "")).lower()
+    class_name = str(device.get("class_name", "")).lower()
+    return device_type == "drum_rack" or class_name == "drumgroupdevice"
+
+
+def is_populated_drum_rack_device(device: Dict[str, Any]) -> bool:
+    if not is_drum_rack_device_info(device):
+        return False
+    try:
+        return int(device.get("populated_pad_count", 0) or 0) > 0
+    except (TypeError, ValueError):
+        return False
+
+
+def distinct_midi_pitches(note_pitches: list) -> list:
+    pitches = set()
+    for pitch in note_pitches:
+        try:
+            value = int(pitch)
+        except (TypeError, ValueError):
+            continue
+        if 0 <= value <= 127:
+            pitches.add(value)
+    return sorted(pitches)
+
+
+def unplayable_track_message(track_index: int, role: str, note_pitches: list, devices: list) -> str:
+    device_count = len(devices)
+    if role == "drums":
+        drum_pitches = distinct_midi_pitches(note_pitches)
+        if len(drum_pitches) > 1:
+            notes = ", ".join(str(pitch) for pitch in drum_pitches)
+            return (
+                f"Track {track_index} does not report a populated Drum Rack for requested drum notes "
+                f"{notes}; no device was loaded automatically."
+            )
+        return (
+            f"Track {track_index} does not report a playable drum device; "
+            f"no device was loaded automatically."
+        )
+    return (
+        f"Track {track_index} does not report a playable melodic instrument "
+        f"({device_count} device(s) on track); no device was loaded automatically."
+    )

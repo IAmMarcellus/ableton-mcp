@@ -5,7 +5,7 @@ This script tests:
 1. get_browser_tree
 2. get_browser_items_at_path
 3. load_instrument_or_effect
-4. load_drum_kit
+4. drum_rack_management
 """
 
 import socket
@@ -160,11 +160,11 @@ def test_load_instrument_or_effect():
         print("This functionality might not be implemented correctly.")
         return False
 
-def test_load_drum_kit():
-    """Test the load_drum_kit command."""
-    print_divider("TESTING LOAD DRUM KIT")
+def test_drum_rack_management():
+    """Test the drum_rack_management command."""
+    print_divider("TESTING DRUM RACK MANAGEMENT")
     
-    # First, create a MIDI track to load the drum kit onto
+    # First, create a MIDI track to load the drum rack onto
     track_result = send_command("create_midi_track")
     if track_result.get("status") != "success" or "index" not in track_result.get("result", {}):
         print("❌ Failed to create a MIDI track for testing")
@@ -181,55 +181,38 @@ def test_load_drum_kit():
     if rename_result.get("status") == "success":
         print("✅ Renamed track to 'Drum Kit Test Track'")
     
-    # Try to load a drum rack and kit
-    # IMPORTANT: The server actually sends a sequence of commands to the Remote Script,
-    # not a single "load_drum_kit" command
-    
-    # Step 1: Load the drum rack
-    rack_uri = "query:Drums#Drum%20Rack"  # URI for Drum Rack
-    rack_result = send_command("load_browser_item", {
+    # Create a blank Drum Rack through the dedicated pad-management command.
+    rack_result = send_command("drum_rack_management", {
+        "action": "create",
         "track_index": track_index,
-        "item_uri": rack_uri
+        "rack_uri": "query:Drums#Drum%20Rack",
+        "pads": []
     })
     
     if rack_result.get("status") != "success":
         print(f"❌ Failed to load drum rack. Error: {rack_result.get('message', 'Unknown error')}")
         return False
     
-    print("✅ Successfully loaded Drum Rack onto the track")
-    
-    # Step 2: Get the drum kit items at a specific path
-    kit_path = "drums"  # Path to drum kits
-    kit_result = send_command("get_browser_items_at_path", {
-        "path": kit_path
-    })
-    
-    if kit_result.get("status") != "success":
-        print(f"❌ Failed to get drum kits. Error: {kit_result.get('message', 'Unknown error')}")
+    rack_index = rack_result.get("result", {}).get("rack_device_index")
+    if rack_index is None:
+        print("❌ Drum Rack create response did not include rack_device_index")
         return False
+
+    print(f"✅ Successfully created Drum Rack at device index {rack_index}")
     
-    # Step 3: Find a loadable drum kit
-    kit_items = kit_result.get("result", {}).get("items", [])
-    loadable_kits = [item for item in kit_items if item.get("is_loadable", False)]
-    
-    if not loadable_kits:
-        print(f"❌ No loadable drum kits found at path '{kit_path}'")
-        return False
-    
-    # Step 4: Load the first loadable kit
-    kit_uri = loadable_kits[0].get("uri")
-    kit_name = loadable_kits[0].get("name")
-    
-    load_result = send_command("load_browser_item", {
+    inspect_result = send_command("drum_rack_management", {
+        "action": "inspect",
         "track_index": track_index,
-        "item_uri": kit_uri
+        "rack_device_index": rack_index,
+        "include_empty": True,
+        "notes": [36, 38, 42]
     })
     
-    if load_result.get("status") == "success":
-        print(f"✅ Successfully loaded drum kit '{kit_name}' onto the track")
+    if inspect_result.get("status") == "success":
+        print("✅ Successfully inspected Drum Rack pads")
         return True
     else:
-        print(f"❌ Failed to load drum kit. Error: {load_result.get('message', 'Unknown error')}")
+        print(f"❌ Failed to inspect Drum Rack. Error: {inspect_result.get('message', 'Unknown error')}")
         return False
 
 def main():
@@ -250,7 +233,7 @@ def main():
         ("get_browser_tree", test_get_browser_tree),
         ("get_browser_items_at_path", test_get_browser_items_at_path),
         ("load_instrument_or_effect", test_load_instrument_or_effect),
-        ("load_drum_kit", test_load_drum_kit)
+        ("drum_rack_management", test_drum_rack_management)
     ]
     
     results = {}

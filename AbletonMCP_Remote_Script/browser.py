@@ -229,25 +229,19 @@ class BrowserMixin:
     def _get_browser_item(self, uri, path):
         """Get a browser item by URI or path"""
         try:
-            # Access the application's browser instance
-            app = self.application()
-            if not app:
-                raise RuntimeError("Could not access Live application")
-                
-            # Check if browser is available
-            if not hasattr(app, 'browser') or app.browser is None:
-                raise RuntimeError("Browser is not available in the Live application")
-            
             # If URI is provided, try to find by URI first
             if uri:
-                item = self._find_browser_item_by_uri(app.browser, uri)
-                if item:
+                try:
+                    item = self._resolve_browser_item_by_uri(uri)
                     return {
                         "name": item.name if hasattr(item, 'name') else "Unknown",
                         "uri": item.uri if hasattr(item, 'uri') else None,
                         "is_loadable": hasattr(item, 'is_loadable') and item.is_loadable,
                         "is_device": hasattr(item, 'is_device') and item.is_device
                     }
+                except ValueError:
+                    if not path:
+                        raise
             
             # If path is provided, navigate to the item
             if path:
@@ -271,23 +265,13 @@ class BrowserMixin:
             track = get_track_by_index(self._song, track_index)
             self.log_message("DEBUG: Got track: {0}".format(track.name))
             
-            # Access the application's browser instance
-            app = self.application()
-            if not app:
-                raise RuntimeError("Could not access Live application")
-                
-            # Check if browser is available
-            if not hasattr(app, 'browser') or app.browser is None:
-                raise RuntimeError("Browser is not available in the Live application")
+            browser = self._get_live_browser()
             
             self.log_message("DEBUG: Browser is available")
             
             # Find the browser item by URI
             self.log_message("DEBUG: Searching for browser item with URI: {0}".format(item_uri))
-            item = self._find_browser_item_by_uri(app.browser, item_uri)
-            if not item:
-                self.log_message("DEBUG: Browser item NOT FOUND for URI: {0}".format(item_uri))
-                raise ValueError("Browser item with URI '{0}' not found".format(item_uri))
+            item = self._resolve_browser_item_by_uri(item_uri, require_loadable=True)
             
             self.log_message("DEBUG: Found browser item: {0} (loadable: {1})".format(
                 item.name if hasattr(item, 'name') else "Unknown",
@@ -306,7 +290,7 @@ class BrowserMixin:
             
             # Load the item onto the track
             self.log_message("DEBUG: Attempting to load item onto track...")
-            app.browser.load_item(item)
+            browser.load_item(item)
             self.log_message("DEBUG: load_item() call completed")
             
             # Get device names after loading
@@ -327,9 +311,60 @@ class BrowserMixin:
             }
             
         except Exception as e:
+            self._evict_browser_uri_cache_entry(item_uri)
             self.log_message("Error loading browser item: {0}".format(str(e)))
             self.log_message(traceback.format_exc())
             raise
+
+    def _get_live_browser(self):
+        app = self.application()
+        if not app:
+            raise RuntimeError("Could not access Live application")
+        if not hasattr(app, 'browser') or app.browser is None:
+            raise RuntimeError("Browser is not available in the Live application")
+        return app.browser
+
+    def _get_browser_uri_cache(self):
+        if not hasattr(self, "_browser_uri_cache") or self._browser_uri_cache is None:
+            self._browser_uri_cache = {}
+        return self._browser_uri_cache
+
+    def _cached_browser_item_is_valid(self, item, uri, require_loadable=False):
+        try:
+            if not item or not hasattr(item, 'uri') or item.uri != uri:
+                return False
+            if require_loadable and hasattr(item, 'is_loadable') and not item.is_loadable:
+                return False
+            return True
+        except Exception:
+            return False
+
+    def _resolve_browser_item_by_uri(self, uri, require_loadable=False, max_depth=10):
+        if not uri:
+            raise ValueError("browser URI is required")
+
+        browser = self._get_live_browser()
+        cache = self._get_browser_uri_cache()
+        cached_item = cache.get(uri)
+        if cached_item is not None:
+            if self._cached_browser_item_is_valid(cached_item, uri, require_loadable):
+                return cached_item
+            self._evict_browser_uri_cache_entry(uri)
+
+        item = self._find_browser_item_by_uri(browser, uri, max_depth=max_depth)
+        if not item:
+            raise ValueError("Browser item with URI '{0}' not found".format(uri))
+        if require_loadable and hasattr(item, "is_loadable") and not item.is_loadable:
+            raise ValueError("Browser item with URI '{0}' is not loadable".format(uri))
+
+        cache[uri] = item
+        return item
+
+    def _evict_browser_uri_cache_entry(self, uri):
+        if not uri:
+            return
+        cache = self._get_browser_uri_cache()
+        cache.pop(uri, None)
     
     def _find_browser_item_by_uri(self, browser_or_item, uri, max_depth=10, current_depth=0):
         """Find a browser item by its URI"""
@@ -348,31 +383,32 @@ class BrowserMixin:
                     if result:
                         return result
             
-            # If this is the browser root, check standard categories
-            if hasattr(browser_or_item, 'instruments'):
-                result = self._find_browser_item_by_uri(browser_or_item.instruments, uri, max_depth, current_depth + 1)
-                if result:
-                    return result
-            
-            if hasattr(browser_or_item, 'sounds'):
-                result = self._find_browser_item_by_uri(browser_or_item.sounds, uri, max_depth, current_depth + 1)
-                if result:
-                    return result
-            
-            if hasattr(browser_or_item, 'drums'):
-                result = self._find_browser_item_by_uri(browser_or_item.drums, uri, max_depth, current_depth + 1)
-                if result:
-                    return result
-            
-            if hasattr(browser_or_item, 'audio_effects'):
-                result = self._find_browser_item_by_uri(browser_or_item.audio_effects, uri, max_depth, current_depth + 1)
-                if result:
-                    return result
-            
-            if hasattr(browser_or_item, 'midi_effects'):
-                result = self._find_browser_item_by_uri(browser_or_item.midi_effects, uri, max_depth, current_depth + 1)
-                if result:
-                    return result
+            # If this is the browser root, check the categories Live exposes.
+            root_categories = [
+                'instruments',
+                'sounds',
+                'drums',
+                'audio_effects',
+                'midi_effects',
+                'plugins',
+                'user_library',
+                'user_folders',
+                'packs',
+                'max_for_live',
+                'clips',
+                'samples',
+                'current_project',
+            ]
+            for category in root_categories:
+                if hasattr(browser_or_item, category):
+                    result = self._find_browser_item_by_uri(
+                        getattr(browser_or_item, category),
+                        uri,
+                        max_depth,
+                        current_depth + 1
+                    )
+                    if result:
+                        return result
             
             return None
             

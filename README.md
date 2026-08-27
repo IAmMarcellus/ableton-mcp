@@ -136,7 +136,7 @@ Any AI tool that supports MCP can be connected by pointing it to the `ableton-mc
 - "Create a new MIDI track with a synth bass instrument"
 - "Add reverb to track 1"
 - "Create a 4-bar MIDI clip with a simple melody"
-- "Load a drum rack into track 2"
+- "Create a drum rack on track 2 with kick, snare, and hat pads"
 - "Add a jazz chord progression to the clip in track 1"
 - "Set the tempo to 120 BPM"
 - "Play the clip in track 2"
@@ -175,9 +175,33 @@ ableton-mcp info
 ableton-mcp server --host 127.0.0.1 --port 8080
 ```
 
-## Acknowledgments
+## Development Workflow
 
-This project is based on the original [AbletonMCP](https://github.com/ahujasid/ableton-mcp) by Siddharth Ahuja. I've built upon that foundation to create an enhanced version with additional features and improvements.
+To streamline development, we've included a `dev_sync.sh` script that automates the "edit-install-restart-test" loop.
+
+### Automating Remote Script Updates
+
+If you're making changes to the `AbletonMCP_Remote_Script` or the MCP server code, run:
+
+```bash
+./dev_sync.sh
+```
+
+This script will:
+1. Reinstall the Remote Script to Ableton Live's MIDI Remote Scripts directory
+2. Force a restart of Ableton Live (macOS/WSL)
+3. Wait for the Remote Script to initialize
+4. Run diagnostic tests to verify the connection
+
+### Running Specific Tests
+
+You can also run a specific test file from the `tests/` directory:
+
+```bash
+./dev_sync.sh volume_control_test
+```
+
+This will perform the sync and then run `tests/volume_control_test.py`.
 
 ## License
 

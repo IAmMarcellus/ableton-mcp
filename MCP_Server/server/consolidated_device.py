@@ -35,6 +35,8 @@ def device_parameters(ctx: Context, action: str, track_index: int, device_index:
     Actions:
     - get: Get all parameters for a device
     - set: Set a device parameter (params: {"parameter_name": str OR "parameter_index": int, "value": float/int/str})
+    - get_plugin_presets: Get host-exposed plugin presets for a plugin device
+    - select_plugin_preset: Select a host-exposed plugin preset (params: {"preset_index": int OR "preset_name": str})
     - get_common: Get commonly used parameters categorized by type
     - set_by_type: Set parameter by type (params: {"parameter_type": str, "value": float})
     - search: Search for parameters by name (params: {"search_term": str})
@@ -51,6 +53,13 @@ def device_parameters(ctx: Context, action: str, track_index: int, device_index:
             
             if action == "get":
                 result = ableton.send_command("get_device_parameters", {
+                    "track_index": track_index,
+                    "device_index": device_index
+                })
+                return json.dumps(result, indent=2)
+
+            elif action == "get_plugin_presets":
+                result = ableton.send_command("get_plugin_presets", {
                     "track_index": track_index,
                     "device_index": device_index
                 })
@@ -78,6 +87,21 @@ def device_parameters(ctx: Context, action: str, track_index: int, device_index:
                     return f"Set parameter '{result['parameter_name']}' of device '{result['device_name']}' to {result['value']}"
                 else:
                     return f"Failed to set parameter: {result.get('message', 'Unknown error')}"
+
+            elif action == "select_plugin_preset":
+                preset_index = params.get("preset_index")
+                preset_name = params.get("preset_name")
+
+                if preset_index is None and preset_name is None:
+                    return "Error: Either preset_index or preset_name must be provided"
+
+                result = ableton.send_command("select_plugin_preset", {
+                    "track_index": track_index,
+                    "device_index": device_index,
+                    "preset_index": preset_index,
+                    "preset_name": preset_name
+                })
+                return json.dumps(result, indent=2)
                 
             elif action == "get_common":
                 device_info = ableton.send_command("get_device_parameters", {
@@ -502,7 +526,7 @@ def device_parameters(ctx: Context, action: str, track_index: int, device_index:
                     return f"Error validating musical value: {str(e)}"
         
             else:
-                return f"Error: Unknown action '{action}'. Available actions: get, set, get_common, set_by_type, search, get_suggestions, set_macro, set_musical, get_schema, get_musical_values, validate_musical_value"
+                return f"Error: Unknown action '{action}'. Available actions: get, set, get_plugin_presets, select_plugin_preset, get_common, set_by_type, search, get_suggestions, set_macro, set_musical, get_schema, get_musical_values, validate_musical_value"
             
     except Exception as e:
         logger.error(f"Error in device_parameters: {str(e)}")

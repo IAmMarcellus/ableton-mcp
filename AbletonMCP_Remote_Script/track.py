@@ -6,6 +6,7 @@ from .utils import get_track_by_index, linear_to_db
 
 class TrackMixin:
     """Mixin class containing track and clip-related methods for AbletonMCP"""
+    NATIVE_PROGRAM_CHANGE_DEFAULT_PREFIX = "[AbletonMCP PC]"
     
     def _get_track_info(self, track_index):
         """Get information about a track"""
@@ -35,12 +36,21 @@ class TrackMixin:
             # Get devices
             devices = []
             for device_index, device in enumerate(track.devices):
-                devices.append({
+                device_info = {
                     "index": device_index,
                     "name": device.name,
                     "class_name": device.class_name,
                     "type": self._get_device_type(device)
-                })
+                }
+                if device_info["type"] == "drum_rack" and hasattr(device, "drum_pads"):
+                    drum_pads = list(device.drum_pads)
+                    populated_pad_count = 0
+                    for pad in drum_pads:
+                        if self._count_pad_devices(pad) > 0:
+                            populated_pad_count += 1
+                    device_info["pad_count"] = len(drum_pads)
+                    device_info["populated_pad_count"] = populated_pad_count
+                devices.append(device_info)
             
             # Determine if this is a return track
             is_return_track = track_index >= len(self._song.tracks)
@@ -199,6 +209,483 @@ class TrackMixin:
             return result
         except Exception as e:
             self.log_message("Error creating clip: " + str(e))
+            raise
+
+    def _get_clip_slot(self, track_index, clip_index):
+        track = get_track_by_index(self._song, track_index)
+        if clip_index < 0 or clip_index >= len(track.clip_slots):
+            raise IndexError("Clip index out of range")
+        return track, track.clip_slots[clip_index]
+
+    def _find_clip_field(self, clip, candidates):
+        for field in candidates:
+            if hasattr(clip, field):
+                return field
+        return None
+
+    def _select_detail_clip_for_program_change(self, track, clip_slot, clip):
+        """Select the clip in Detail View before touching Program Change fields."""
+        try:
+            song_view = getattr(self._song, "view", None)
+            if song_view is not None:
+                try:
+                    song_view.selected_track = track
+                except Exception:
+                    pass
+                try:
+                    song_view.highlighted_clip_slot = clip_slot
+                except Exception:
+                    pass
+
+            application = getattr(self, "application", None)
+            if application is not None:
+                try:
+                    view = application().view
+                    view.show_view("Detail")
+                    view.show_view("Detail/Clip")
+                except Exception:
+                    pass
+
+            if song_view is not None and hasattr(song_view, "detail_clip"):
+                song_view.detail_clip = clip
+                detail_clip = getattr(song_view, "detail_clip", None)
+                if detail_clip is not None:
+                    return detail_clip
+        except Exception as e:
+            self.log_message("Could not select Program Change detail clip: " + str(e))
+        return clip
+
+    def _clip_program_change_fields(self, clip):
+        return {
+            "bank": self._find_clip_field(clip, ("bank_select_coarse", "bank")),
+            "sub_bank": self._find_clip_field(clip, ("bank_select_fine", "sub_bank")),
+            "program": self._find_clip_field(clip, ("program_change",)),
+        }
+
+    def _program_change_to_public(self, value):
+        if value is None:
+            return None
+        try:
+            value = int(value)
+        except (TypeError, ValueError):
+            return None
+        if value < 0:
+            return None
+        return value + 1
+
+    def _program_change_to_live(self, value, name):
+        if value is None:
+            return -1
+        try:
+            parsed = int(value)
+        except (TypeError, ValueError):
+            raise ValueError(f"{name} must be an integer from 1 to 128, or null to disable it")
+        if parsed < 1 or parsed > 128:
+            raise ValueError(f"{name} must be an integer from 1 to 128, or null to disable it")
+        return parsed - 1
+
+    def _clip_program_change_unsupported(self, track_index, clip_index, clip=None, message=None):
+        return {
+            "status": "unsupported",
+            "track_index": track_index,
+            "clip_index": clip_index,
+            "clip_name": getattr(clip, "name", None) if clip is not None else None,
+            "is_midi_clip": bool(getattr(clip, "is_midi_clip", False)) if clip is not None else False,
+            "supports_program_change": False,
+            "bank": None,
+            "sub_bank": None,
+            "program": None,
+            "message": message or "This clip does not expose MIDI Program Change fields through the Live API",
+        }
+
+    def _inspect_clip_program_change_debug(self, track_index, clip_index):
+        """Return diagnostic details for Live clip Program Change support."""
+        try:
+            track, clip_slot = self._get_clip_slot(track_index, clip_index)
+            if not clip_slot.has_clip:
+                raise Exception("No clip in slot")
+
+            original_clip = clip_slot.clip
+            detail_clip = self._select_detail_clip_for_program_change(track, clip_slot, original_clip)
+            candidates = (
+                "bank_select_coarse",
+                "bank_select_fine",
+                "program_change",
+                "bank",
+                "sub_bank",
+                "program",
+            )
+
+            def inspect_object(obj):
+                names = []
+                try:
+                    names = [
+                        name for name in dir(obj)
+                        if "bank" in name.lower() or "program" in name.lower() or "preset" in name.lower()
+                    ]
+                except Exception as e:
+                    names = ["dir_error: {0}".format(e)]
+
+                values = {}
+                for name in candidates:
+                    try:
+                        value = getattr(obj, name)
+                        values[name] = {
+                            "hasattr": hasattr(obj, name),
+                            "value_repr": repr(value),
+                        }
+                    except Exception as e:
+                        values[name] = {
+                            "hasattr": False,
+                            "error": "{0}: {1}".format(type(e).__name__, e),
+                        }
+
+                return {
+                    "repr": repr(obj),
+                    "type": str(type(obj)),
+                    "class": str(getattr(obj, "__class__", "")),
+                    "is_midi_clip": bool(getattr(obj, "is_midi_clip", False)),
+                    "matching_dir_names": names[:80],
+                    "candidate_values": values,
+                }
+
+            song_view = getattr(self._song, "view", None)
+            return {
+                "status": "ok",
+                "track_index": track_index,
+                "clip_index": clip_index,
+                "track_name": track.name,
+                "original_clip": inspect_object(original_clip),
+                "detail_clip": inspect_object(detail_clip),
+                "same_object_repr": repr(original_clip) == repr(detail_clip),
+                "song_view_detail_clip": inspect_object(getattr(song_view, "detail_clip", None)) if song_view is not None else None,
+                "highlighted_clip_slot_matches": getattr(song_view, "highlighted_clip_slot", None) == clip_slot if song_view is not None else None,
+            }
+        except Exception as e:
+            self.log_message("Error inspecting clip program change debug: " + str(e))
+            raise
+
+    def _get_clip_program_change(self, track_index, clip_index):
+        """Get MIDI Bank/Sub-bank/Program Change values from a Session View MIDI clip."""
+        try:
+            track, clip_slot = self._get_clip_slot(track_index, clip_index)
+            if not clip_slot.has_clip:
+                raise Exception("No clip in slot")
+
+            clip = clip_slot.clip
+            if not getattr(clip, "is_midi_clip", False):
+                return self._clip_program_change_unsupported(
+                    track_index,
+                    clip_index,
+                    clip,
+                    "Program Change is only available on MIDI clips",
+                )
+
+            clip = self._select_detail_clip_for_program_change(track, clip_slot, clip)
+            fields = self._clip_program_change_fields(clip)
+            if not fields["program"]:
+                return self._clip_program_change_unsupported(track_index, clip_index, clip)
+
+            values = {}
+            for key, field in fields.items():
+                values[key] = self._program_change_to_public(getattr(clip, field)) if field else None
+
+            return {
+                "status": "ok",
+                "track_index": track_index,
+                "track_name": track.name,
+                "clip_index": clip_index,
+                "clip_name": clip.name,
+                "is_midi_clip": True,
+                "supports_program_change": True,
+                "supported_fields": {
+                    key: field is not None for key, field in fields.items()
+                },
+                "bank": values["bank"],
+                "sub_bank": values["sub_bank"],
+                "program": values["program"],
+            }
+        except Exception as e:
+            self.log_message("Error getting clip program change: " + str(e))
+            raise
+
+    def _set_clip_program_change(self, track_index, clip_index, program_change):
+        """Set MIDI Bank/Sub-bank/Program Change values on a Session View MIDI clip.
+
+        Public values are 1-128. A null value disables the corresponding selector.
+        """
+        try:
+            track, clip_slot = self._get_clip_slot(track_index, clip_index)
+            if not clip_slot.has_clip:
+                raise Exception("No clip in slot")
+
+            clip = clip_slot.clip
+            if not getattr(clip, "is_midi_clip", False):
+                return self._clip_program_change_unsupported(
+                    track_index,
+                    clip_index,
+                    clip,
+                    "Program Change is only available on MIDI clips",
+                )
+
+            clip = self._select_detail_clip_for_program_change(track, clip_slot, clip)
+            fields = self._clip_program_change_fields(clip)
+            if not fields["program"]:
+                return self._clip_program_change_unsupported(track_index, clip_index, clip)
+
+            provided = [
+                key for key in ("bank", "sub_bank", "program")
+                if key in program_change
+            ]
+            if not provided:
+                raise ValueError("At least one of bank, sub_bank, or program is required")
+
+            for key in provided:
+                field = fields.get(key)
+                if not field:
+                    return self._clip_program_change_unsupported(
+                        track_index,
+                        clip_index,
+                        clip,
+                        f"Live does not expose the {key} Program Change field for this clip",
+                    )
+                live_value = self._program_change_to_live(program_change.get(key), key)
+                try:
+                    setattr(clip, field, live_value)
+                except Exception as set_error:
+                    return self._clip_program_change_unsupported(
+                        track_index,
+                        clip_index,
+                        clip,
+                        f"Live did not allow writing the {key} Program Change field: {set_error}",
+                    )
+
+            if "name" in program_change and program_change.get("name"):
+                clip.name = str(program_change.get("name"))
+
+            result = self._get_clip_program_change(track_index, clip_index)
+            result["changed_fields"] = provided
+            return result
+        except Exception as e:
+            self.log_message("Error setting clip program change: " + str(e))
+            raise
+
+    def _send_clip_program_change(self, track_index, clip_index, program_change):
+        """Create/reuse a MIDI clip, set Program Change values, and fire it."""
+        try:
+            if "program" not in program_change or program_change.get("program") is None:
+                raise ValueError("program is required to send a Program Change")
+
+            _, clip_slot = self._get_clip_slot(track_index, clip_index)
+            created_clip = False
+            if not clip_slot.has_clip:
+                length = float(program_change.get("length", 4.0))
+                clip_slot.create_clip(length)
+                created_clip = True
+
+            if "name" not in program_change:
+                program_change = dict(program_change)
+                program_change["name"] = f"Program Change {program_change.get('program')}"
+
+            result = self._set_clip_program_change(track_index, clip_index, program_change)
+            if result.get("status") != "ok":
+                result["created_clip"] = created_clip
+                result["fired"] = False
+                return result
+
+            clip_slot.fire()
+            result["created_clip"] = created_clip
+            result["fired"] = True
+            return result
+        except Exception as e:
+            self.log_message("Error sending clip program change: " + str(e))
+            raise
+
+    def _native_program_change_prefix(self, params):
+        prefix = str(params.get("reserved_name_prefix") or self.NATIVE_PROGRAM_CHANGE_DEFAULT_PREFIX).strip()
+        return prefix or self.NATIVE_PROGRAM_CHANGE_DEFAULT_PREFIX
+
+    def _is_native_program_change_clip(self, clip, prefix):
+        return str(getattr(clip, "name", "") or "").startswith(prefix)
+
+    def _native_program_change_clip_name(self, params, prefix):
+        name = str(params.get("name") or "Program Change {0}".format(params.get("program"))).strip()
+        if not name:
+            name = "Program Change {0}".format(params.get("program"))
+        if name.startswith(prefix):
+            return name
+        return "{0} {1}".format(prefix, name)
+
+    def _parse_optional_clip_index(self, params):
+        if params.get("clip_index") is None:
+            return None
+        try:
+            clip_index = int(params.get("clip_index"))
+        except (TypeError, ValueError):
+            raise ValueError("clip_index must be a non-negative integer")
+        if clip_index < 0:
+            raise ValueError("clip_index must be a non-negative integer")
+        return clip_index
+
+    def _append_scene_for_native_program_change(self, track_index, current_slot_count):
+        if not hasattr(self._song, "create_scene"):
+            raise Exception("No empty clip slots are available, and this Live API does not expose create_scene")
+
+        scene_index = current_slot_count
+        try:
+            scene_index = len(getattr(self._song, "scenes", ()))
+        except Exception:
+            pass
+
+        self._song.create_scene(scene_index)
+        track = get_track_by_index(self._song, track_index)
+        if len(track.clip_slots) <= current_slot_count:
+            raise Exception("Live did not create a new clip slot for the Program Change clip")
+        return track, current_slot_count, track.clip_slots[current_slot_count]
+
+    def _resolve_native_program_change_slot(self, track_index, track, params, prefix):
+        slot_policy = str(params.get("slot_policy") or "reserved_empty")
+        if slot_policy not in ("reserved_empty", "requested"):
+            raise ValueError("slot_policy must be 'reserved_empty' or 'requested'")
+
+        requested_clip_index = self._parse_optional_clip_index(params)
+        if requested_clip_index is not None:
+            if requested_clip_index >= len(track.clip_slots):
+                raise IndexError("Clip index out of range")
+            clip_slot = track.clip_slots[requested_clip_index]
+            if clip_slot.has_clip and not self._is_native_program_change_clip(clip_slot.clip, prefix):
+                raise Exception(
+                    "Clip slot {0} already contains a non-reserved clip; refusing to overwrite it".format(
+                        requested_clip_index
+                    )
+                )
+            return {
+                "track": track,
+                "clip_index": requested_clip_index,
+                "clip_slot": clip_slot,
+                "created_scene": False,
+                "reused_reserved_clip": bool(clip_slot.has_clip),
+                "slot_policy": slot_policy,
+            }
+
+        if slot_policy == "requested":
+            raise ValueError("clip_index is required when slot_policy is 'requested'")
+
+        for clip_index, clip_slot in enumerate(track.clip_slots):
+            if clip_slot.has_clip and self._is_native_program_change_clip(clip_slot.clip, prefix):
+                return {
+                    "track": track,
+                    "clip_index": clip_index,
+                    "clip_slot": clip_slot,
+                    "created_scene": False,
+                    "reused_reserved_clip": True,
+                    "slot_policy": slot_policy,
+                }
+
+        for clip_index, clip_slot in enumerate(track.clip_slots):
+            if not clip_slot.has_clip:
+                return {
+                    "track": track,
+                    "clip_index": clip_index,
+                    "clip_slot": clip_slot,
+                    "created_scene": False,
+                    "reused_reserved_clip": False,
+                    "slot_policy": slot_policy,
+                }
+
+        track, clip_index, clip_slot = self._append_scene_for_native_program_change(track_index, len(track.clip_slots))
+        return {
+            "track": track,
+            "clip_index": clip_index,
+            "clip_slot": clip_slot,
+            "created_scene": True,
+            "reused_reserved_clip": False,
+            "slot_policy": slot_policy,
+        }
+
+    def _native_program_change_status(self, params=None):
+        """Inspect native clip Program Change slot availability for a track."""
+        params = params or {}
+        track_index = int(params.get("track_index", 0))
+        prefix = self._native_program_change_prefix(params)
+        track = get_track_by_index(self._song, track_index)
+
+        reserved_clip_indices = []
+        empty_clip_indices = []
+        for clip_index, clip_slot in enumerate(track.clip_slots):
+            if clip_slot.has_clip:
+                if self._is_native_program_change_clip(clip_slot.clip, prefix):
+                    reserved_clip_indices.append(clip_index)
+            else:
+                empty_clip_indices.append(clip_index)
+
+        return {
+            "status": "ok",
+            "track_index": track_index,
+            "track_name": track.name,
+            "reserved_name_prefix": prefix,
+            "reserved_clip_indices": reserved_clip_indices,
+            "first_reserved_clip_index": reserved_clip_indices[0] if reserved_clip_indices else None,
+            "first_empty_clip_index": empty_clip_indices[0] if empty_clip_indices else None,
+            "can_create_scene": hasattr(self._song, "create_scene"),
+            "slot_policy": "reserved_empty",
+        }
+
+    def _send_native_program_change(self, params):
+        """Create/reuse a reserved MIDI clip, set native Program Change values, and fire it."""
+        try:
+            params = params or {}
+            if params.get("track_index") is None:
+                raise ValueError("track_index is required")
+            if params.get("program") is None:
+                raise ValueError("program is required to send a native Program Change")
+
+            track_index = int(params.get("track_index"))
+            prefix = self._native_program_change_prefix(params)
+            track = get_track_by_index(self._song, track_index)
+            slot_result = self._resolve_native_program_change_slot(track_index, track, params, prefix)
+            track = slot_result["track"]
+            clip_index = slot_result["clip_index"]
+            clip_slot = slot_result["clip_slot"]
+
+            playing_clip_indices = []
+            for index, slot in enumerate(track.clip_slots):
+                if index != clip_index and slot.has_clip and getattr(slot.clip, "is_playing", False):
+                    playing_clip_indices.append(index)
+
+            created_clip = False
+            if not clip_slot.has_clip:
+                length = float(params.get("length", 4.0))
+                if length <= 0:
+                    raise ValueError("length must be greater than 0")
+                clip_slot.create_clip(length)
+                created_clip = True
+
+            program_change = {}
+            for key in ("bank", "sub_bank", "program"):
+                if key in params:
+                    program_change[key] = params.get(key)
+            program_change["name"] = self._native_program_change_clip_name(params, prefix)
+
+            result = self._set_clip_program_change(track_index, clip_index, program_change)
+            result["native_program_change"] = True
+            result["slot_policy"] = slot_result["slot_policy"]
+            result["reserved_name_prefix"] = prefix
+            result["created_scene"] = slot_result["created_scene"]
+            result["created_clip"] = created_clip
+            result["reused_reserved_clip"] = slot_result["reused_reserved_clip"]
+            result["fired"] = False
+            result["warning"] = "Firing a Program Change clip may stop any currently playing Session clip on the same track."
+            result["playing_clip_indices_before_fire"] = playing_clip_indices
+
+            if result.get("status") != "ok":
+                return result
+
+            clip_slot.fire()
+            result["fired"] = True
+            return result
+        except Exception as e:
+            self.log_message("Error sending native program change: " + str(e))
             raise
     
     def _load_audio_sample(self, track_index, clip_index, sample_path):
@@ -1114,11 +1601,11 @@ class TrackMixin:
             track = get_track_by_index(self._song, track_index)
             if clip_index < 0 or clip_index >= len(track.clip_slots):
                 raise IndexError("Clip index out of range")
-            
+
             clip_slot = track.clip_slots[clip_index]
             if not clip_slot.has_clip:
                 raise Exception("No clip in slot")
-            
+
             clip = clip_slot.clip
             if not clip.is_midi_clip:
                 raise Exception("Clip is not a MIDI clip")
@@ -1126,8 +1613,255 @@ class TrackMixin:
             # Use the remove_notes_extended method from the Ableton Live API
             # Parameters: from_pitch, pitch_span, from_time, time_span
             clip.remove_notes_extended(from_pitch, pitch_span, from_time, time_span)
-            
+
             return {"success": True, "message": f"Removed notes from clip at track {track_index}, slot {clip_index}"}
         except Exception as e:
             self.log_message("Error removing notes from clip: " + str(e))
+            raise
+
+    # ---- Arrangement View Clip Methods ----
+
+    def _get_arrangement_clips(self, track_index):
+        """Get all arrangement clips on a track"""
+        try:
+            track = get_track_by_index(self._song, track_index)
+
+            if not hasattr(track, 'arrangement_clips'):
+                raise Exception("arrangement_clips not available (requires Live 11+)")
+
+            clips = []
+            for clip_index, clip in enumerate(track.arrangement_clips):
+                # `length` is the clip's loop length, not the span it occupies in
+                # the arrangement: trimming or stretching a clip changes the span
+                # and leaves the loop alone, so `start_time + length` reports an
+                # end the clip does not actually have. Live exposes the real
+                # arrangement end as `end_time`; fall back to the sum only where
+                # that attribute is unavailable, which keeps older hosts on the
+                # previous behaviour rather than failing.
+                end_time = getattr(clip, 'end_time', None)
+                if end_time is None:
+                    end_time = clip.start_time + clip.length
+                clip_info = {
+                    "index": clip_index,
+                    "name": clip.name,
+                    "start_time": clip.start_time,
+                    "length": clip.length,
+                    "end_time": end_time,
+                    "is_midi_clip": clip.is_midi_clip,
+                    "is_audio_clip": clip.is_audio_clip,
+                    "color": clip.color,
+                    "muted": getattr(clip, 'muted', False),
+                    "looping": getattr(clip, 'looping', False),
+                }
+                clips.append(clip_info)
+
+            return {
+                "track_name": track.name,
+                "track_index": track_index,
+                "arrangement_clips": clips,
+                "clip_count": len(clips)
+            }
+        except Exception as e:
+            self.log_message("Error getting arrangement clips: " + str(e))
+            self.log_message(traceback.format_exc())
+            raise
+
+    def _create_arrangement_midi_clip(self, track_index, start_time, length):
+        """Create a MIDI clip in arrangement view at the given position (beats)"""
+        try:
+            track = get_track_by_index(self._song, track_index)
+
+            if not track.has_midi_input:
+                raise Exception("Track is not a MIDI track")
+
+            # Try direct arrangement clip creation (Live 11.1+)
+            if hasattr(track, 'create_midi_clip'):
+                # create_midi_clip(start_time, length) - times in beats
+                clip = track.create_midi_clip(float(start_time), float(length))
+                return {
+                    "name": clip.name if clip else "New MIDI Clip",
+                    "start_time": float(start_time),
+                    "length": float(length),
+                    "method": "direct"
+                }
+
+            raise Exception("create_midi_clip not available on this track (requires Live 11.1+)")
+        except Exception as e:
+            self.log_message("Error creating arrangement MIDI clip: " + str(e))
+            self.log_message(traceback.format_exc())
+            raise
+
+    def _duplicate_clip_to_arrangement(self, track_index, clip_index, destination_time):
+        """Duplicate a session clip to the arrangement at a given time position (beats)"""
+        try:
+            track = get_track_by_index(self._song, track_index)
+
+            if not hasattr(track, 'duplicate_clip_to_arrangement'):
+                raise Exception("duplicate_clip_to_arrangement not available (requires Live 11+)")
+
+            if clip_index < 0 or clip_index >= len(track.clip_slots):
+                raise IndexError("Clip index out of range")
+
+            clip_slot = track.clip_slots[clip_index]
+            if not clip_slot.has_clip:
+                raise Exception("No clip in slot " + str(clip_index))
+
+            clip = clip_slot.clip
+            track.duplicate_clip_to_arrangement(clip, float(destination_time))
+
+            return {
+                "source_clip": clip.name,
+                "destination_time": float(destination_time),
+                "track_name": track.name,
+            }
+        except Exception as e:
+            self.log_message("Error duplicating clip to arrangement: " + str(e))
+            self.log_message(traceback.format_exc())
+            raise
+
+    def _get_arrangement_clip_notes(self, track_index, clip_index):
+        """Get notes from an arrangement MIDI clip"""
+        try:
+            track = get_track_by_index(self._song, track_index)
+
+            if not hasattr(track, 'arrangement_clips'):
+                raise Exception("arrangement_clips not available (requires Live 11+)")
+
+            arr_clips = list(track.arrangement_clips)
+            if clip_index < 0 or clip_index >= len(arr_clips):
+                raise IndexError("Arrangement clip index out of range")
+
+            clip = arr_clips[clip_index]
+            if not clip.is_midi_clip:
+                raise Exception("Arrangement clip is not a MIDI clip")
+
+            notes_tuple = clip.get_notes(0, 0, clip.end_marker, 128)
+            notes_list = []
+            for note_tuple in notes_tuple:
+                notes_list.append({
+                    "pitch": note_tuple[0],
+                    "time": note_tuple[1],
+                    "duration": note_tuple[2],
+                    "velocity": note_tuple[3],
+                    "mute": note_tuple[4]
+                })
+
+            return {
+                "clip_name": clip.name,
+                "start_time": clip.start_time,
+                "notes": notes_list
+            }
+        except Exception as e:
+            self.log_message("Error getting arrangement clip notes: " + str(e))
+            self.log_message(traceback.format_exc())
+            raise
+
+    def _add_notes_to_arrangement_clip(self, track_index, clip_index, notes):
+        """Add MIDI notes to an arrangement clip"""
+        try:
+            track = get_track_by_index(self._song, track_index)
+
+            if not hasattr(track, 'arrangement_clips'):
+                raise Exception("arrangement_clips not available (requires Live 11+)")
+
+            arr_clips = list(track.arrangement_clips)
+            if clip_index < 0 or clip_index >= len(arr_clips):
+                raise IndexError("Arrangement clip index out of range")
+
+            clip = arr_clips[clip_index]
+            if not clip.is_midi_clip:
+                raise Exception("Arrangement clip is not a MIDI clip")
+
+            existing_notes = list(clip.get_notes(0, 0, clip.end_marker, 128))
+
+            new_notes_added = 0
+            for note in notes:
+                pitch = note.get("pitch", 60)
+                start_time = note.get("time", 0.0)
+                duration = note.get("duration", 0.25)
+                velocity = note.get("velocity", 100)
+                mute = note.get("mute", False)
+
+                existing_notes.append((pitch, start_time, duration, velocity, mute))
+                new_notes_added += 1
+
+            clip.set_notes(tuple(existing_notes))
+
+            return {"note_count": new_notes_added, "clip_name": clip.name}
+        except Exception as e:
+            self.log_message("Error adding notes to arrangement clip: " + str(e))
+            self.log_message(traceback.format_exc())
+            raise
+
+    def _remove_arrangement_clip_notes(self, track_index, clip_index, from_time, time_span, from_pitch, pitch_span):
+        """Remove notes from an arrangement MIDI clip"""
+        try:
+            track = get_track_by_index(self._song, track_index)
+
+            if not hasattr(track, 'arrangement_clips'):
+                raise Exception("arrangement_clips not available (requires Live 11+)")
+
+            arr_clips = list(track.arrangement_clips)
+            if clip_index < 0 or clip_index >= len(arr_clips):
+                raise IndexError("Arrangement clip index out of range")
+
+            clip = arr_clips[clip_index]
+            if not clip.is_midi_clip:
+                raise Exception("Arrangement clip is not a MIDI clip")
+
+            clip.remove_notes_extended(from_pitch, pitch_span, from_time, time_span)
+
+            return {"success": True, "clip_name": clip.name}
+        except Exception as e:
+            self.log_message("Error removing arrangement clip notes: " + str(e))
+            self.log_message(traceback.format_exc())
+            raise
+
+    def _delete_arrangement_clip(self, track_index, clip_index):
+        """Delete an arrangement clip"""
+        try:
+            track = get_track_by_index(self._song, track_index)
+
+            if not hasattr(track, 'arrangement_clips'):
+                raise Exception("arrangement_clips not available (requires Live 11+)")
+
+            arr_clips = list(track.arrangement_clips)
+            if clip_index < 0 or clip_index >= len(arr_clips):
+                raise IndexError("Arrangement clip index out of range")
+
+            clip = arr_clips[clip_index]
+            clip_name = clip.name
+
+            if hasattr(track, 'delete_clip'):
+                track.delete_clip(clip)
+            elif hasattr(clip, 'delete'):
+                clip.delete()
+            else:
+                raise Exception("No delete method available for arrangement clips in this Live version")
+
+            return {"deleted": True, "clip_name": clip_name}
+        except Exception as e:
+            self.log_message("Error deleting arrangement clip: " + str(e))
+            self.log_message(traceback.format_exc())
+            raise
+
+    def _set_arrangement_clip_name(self, track_index, clip_index, name):
+        """Set the name of an arrangement clip"""
+        try:
+            track = get_track_by_index(self._song, track_index)
+
+            if not hasattr(track, 'arrangement_clips'):
+                raise Exception("arrangement_clips not available (requires Live 11+)")
+
+            arr_clips = list(track.arrangement_clips)
+            if clip_index < 0 or clip_index >= len(arr_clips):
+                raise IndexError("Arrangement clip index out of range")
+
+            clip = arr_clips[clip_index]
+            clip.name = name
+
+            return {"name": clip.name}
+        except Exception as e:
+            self.log_message("Error setting arrangement clip name: " + str(e))
+            self.log_message(traceback.format_exc())
             raise

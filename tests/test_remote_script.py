@@ -12,7 +12,7 @@ import sys
 import os
 
 # Add the MCP_Server directory to the path so we can import utils
-sys.path.append(os.path.join(os.path.dirname(__file__), 'MCP_Server'))
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(__file__)), 'MCP_Server'))
 
 try:
     from utils import get_ableton_connection_details
@@ -75,13 +75,13 @@ def test_command_communication():
         
         # Send a simple test command
         test_command = {
-            "command": "get_session_info",
-            "args": {}
+            "type": "get_session_info",
+            "params": {}
         }
         
         message = json.dumps(test_command).encode('utf-8')
         sock.sendall(message)
-        print(f"✅ Sent command: {test_command['command']}")
+        print(f"✅ Sent command: {test_command['type']}")
         
         # Try to receive response
         response_data = b''
@@ -97,12 +97,21 @@ def test_command_communication():
                     response = json.loads(response_data.decode('utf-8'))
                     print("✅ Received valid JSON response:")
                     print(f"   Response keys: {list(response.keys())}")
+                    
+                    # Check for errors in the response
                     if 'error' in response:
                         print(f"   ⚠️  Error in response: {response['error']}")
-                    else:
+                        return False
+                    elif response.get('status') == 'error':
+                        print(f"   ⚠️  Response error: {response.get('message')}")
+                        return False
+                    elif response.get('status') == 'success':
                         print("   ✅ Command executed successfully!")
-                    sock.close()
-                    return True
+                        sock.close()
+                        return True
+                    else:
+                        print("   ⚠️  Unexpected response format (no status field)")
+                        return False
                 except json.JSONDecodeError:
                     # Not complete JSON yet, continue receiving
                     continue

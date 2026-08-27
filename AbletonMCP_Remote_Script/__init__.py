@@ -19,8 +19,10 @@ from .session import SessionMixin
 from .track import TrackMixin
 from .device import DeviceMixin
 from .browser import BrowserMixin
+from .drum_rack import DrumRackMixin
 from .automation import AutomationMixin
 from .audio_capture import AudioCaptureMixin
+from .midi_program_change import MidiProgramChangeMixin
 
 def get_ableton_connection_details(port: int = 9877) -> Tuple[str, int]:
     """Get the appropriate host and port for Ableton connection based on environment
@@ -67,6 +69,15 @@ def get_ableton_connection_details(port: int = 9877) -> Tuple[str, int]:
 
 # Constants for socket communication
 HOST, DEFAULT_PORT = get_ableton_connection_details()
+DEFAULT_MAIN_THREAD_TIMEOUT = 10.0
+AUDIO_CAPTURE_MAIN_THREAD_TIMEOUT = 25.0
+BROWSER_LOAD_MAIN_THREAD_TIMEOUT = 30.0
+MAIN_THREAD_COMMAND_TIMEOUTS = {
+    "start_audio_capture": AUDIO_CAPTURE_MAIN_THREAD_TIMEOUT,
+    "finish_audio_capture": AUDIO_CAPTURE_MAIN_THREAD_TIMEOUT,
+    "load_browser_item": BROWSER_LOAD_MAIN_THREAD_TIMEOUT,
+    "drum_rack_management": BROWSER_LOAD_MAIN_THREAD_TIMEOUT,
+}
 
 
 def create_instance(c_instance):
@@ -74,7 +85,7 @@ def create_instance(c_instance):
     return AbletonMCP(c_instance)
 
 
-class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserMixin, AutomationMixin, AudioCaptureMixin):
+class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserMixin, DrumRackMixin, AutomationMixin, AudioCaptureMixin, MidiProgramChangeMixin):
     """AbletonMCP Remote Script for Ableton Live - Modular Version"""
     
     def __init__(self, c_instance):
@@ -93,6 +104,7 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
         
         # Cache the song reference for easier access
         self._song = self.song()
+        self._browser_uri_cache = {}
         
         # Start the socket server
         self.start_server()
@@ -109,6 +121,8 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
         
         # Signal all threads to shutdown gracefully
         self.shutdown_event.set()
+        if hasattr(self, "_browser_uri_cache"):
+            self._browser_uri_cache.clear()
         
         # Stop the server
         if self.server:
@@ -266,18 +280,34 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                 track_index = params.get("track_index", 0)
                 clip_index = params.get("clip_index", 0)
                 response["result"] = self._get_notes_from_clip(track_index, clip_index)
+            # Read-only arrangement clip commands
+            elif command_type == "get_arrangement_clips":
+                track_index = params.get("track_index", 0)
+                response["result"] = self._get_arrangement_clips(track_index)
+            elif command_type == "get_arrangement_clip_notes":
+                track_index = params.get("track_index", 0)
+                clip_index = params.get("clip_index", 0)
+                response["result"] = self._get_arrangement_clip_notes(track_index, clip_index)
+            elif command_type == "get_cue_points":
+                response["result"] = self._get_cue_points()
             # Commands that modify Live's state should be scheduled on the main thread
             elif command_type in ["create_midi_track", "create_audio_track", "set_track_name", 
-                                 "create_clip", "add_notes_to_clip", "remove_notes_extended", "set_clip_name", "set_clip_length", "set_clip_loop", "fire_clip", "stop_clip",
+                                 "create_clip", "add_notes_to_clip", "remove_notes_extended", "set_clip_name", "set_clip_length", "set_clip_loop", "set_clip_program_change", "send_clip_program_change", "send_native_program_change", "inspect_clip_program_change_debug", "fire_clip", "stop_clip",
                                  "load_audio_sample", "load_simpler_with_sample", "arm_track", "start_recording", "stop_recording",
                                  "set_tempo", "fire_clip", "stop_clip",
-                                 "start_playback", "stop_playback", "load_browser_item", "create_return_track", "set_send_level", "set_track_volume",
-                                 "set_device_parameter", "set_eq_band", "set_eq_global", "apply_eq_preset",
+                                 "start_playback", "stop_playback", "load_browser_item", "drum_rack_management", "create_return_track", "set_send_level", "set_track_volume",
+                                 "set_device_parameter", "select_plugin_preset", "set_eq_band", "set_eq_global", "apply_eq_preset",
                                  "set_track_monitoring", "set_track_input_routing", "set_sidechain_routing",
                                  "set_clip_envelope", "clear_clip_envelope", "set_arrangement_automation", "clear_arrangement_automation",
                                  "start_automation_recording", "stop_automation_recording", "draw_automation_curve", "add_automation_points",
                                  "group_tracks", "ungroup_tracks",
-                                 "prepare_audio_capture", "start_audio_capture", "finish_audio_capture"]:
+                                 "create_arrangement_midi_clip", "duplicate_clip_to_arrangement",
+                                 "add_notes_to_arrangement_clip", "remove_arrangement_clip_notes",
+                                 "delete_arrangement_clip", "set_arrangement_clip_name",
+                                 "set_song_time", "jump_by", "jump_to_cue_point",
+                                 "continue_playing", "set_loop_range", "set_loop_enabled",
+                                 "prepare_audio_capture", "start_audio_capture", "finish_audio_capture",
+                                 "ensure_midi_program_change_bridge", "send_midi_program_change"]:
                 # Use a thread-safe approach with a response queue
                 response_queue = queue.Queue()
                 
@@ -328,6 +358,20 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                             clip_index = params.get("clip_index", 0)
                             loop = params.get("loop", True)
                             result = self._set_clip_loop(track_index, clip_index, loop)
+                        elif command_type == "set_clip_program_change":
+                            track_index = params.get("track_index", 0)
+                            clip_index = params.get("clip_index", 0)
+                            result = self._set_clip_program_change(track_index, clip_index, params)
+                        elif command_type == "send_clip_program_change":
+                            track_index = params.get("track_index", 0)
+                            clip_index = params.get("clip_index", 0)
+                            result = self._send_clip_program_change(track_index, clip_index, params)
+                        elif command_type == "send_native_program_change":
+                            result = self._send_native_program_change(params)
+                        elif command_type == "inspect_clip_program_change_debug":
+                            track_index = params.get("track_index", 0)
+                            clip_index = params.get("clip_index", 0)
+                            result = self._inspect_clip_program_change_debug(track_index, clip_index)
                         elif command_type == "load_audio_sample":
                             track_index = params.get("track_index", 0)
                             clip_index = params.get("clip_index", 0)
@@ -352,6 +396,10 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                             result = self._start_audio_capture(params)
                         elif command_type == "finish_audio_capture":
                             result = self._finish_audio_capture(params)
+                        elif command_type == "ensure_midi_program_change_bridge":
+                            result = self._ensure_midi_program_change_bridge(params)
+                        elif command_type == "send_midi_program_change":
+                            result = self._send_midi_program_change(params)
                         elif command_type == "set_tempo":
                             tempo = params.get("tempo", 120.0)
                             result = self._set_tempo(tempo)
@@ -371,6 +419,8 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                             track_index = params.get("track_index", 0)
                             item_uri = params.get("item_uri", "")
                             result = self._load_browser_item(track_index, item_uri)
+                        elif command_type == "drum_rack_management":
+                            result = self._drum_rack_management(params)
                         elif command_type == "create_return_track":
                             result = self._create_return_track()
                         elif command_type == "set_send_level":
@@ -389,6 +439,12 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                             parameter_index = params.get("parameter_index", None)
                             value = params.get("value", None)
                             result = self._set_device_parameter(track_index, device_index, parameter_name, parameter_index, value)
+                        elif command_type == "select_plugin_preset":
+                            track_index = params.get("track_index", 0)
+                            device_index = params.get("device_index", 0)
+                            preset_index = params.get("preset_index", None)
+                            preset_name = params.get("preset_name", None)
+                            result = self._select_plugin_preset(track_index, device_index, preset_index, preset_name)
                         elif command_type == "set_eq_band":
                             track_index = params.get("track_index", 0)
                             device_index = params.get("device_index", 0)
@@ -482,7 +538,59 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                         elif command_type == "ungroup_tracks":
                             group_track_index = params.get("group_track_index", 0)
                             result = self._ungroup_tracks(group_track_index)
-                        
+                        # Arrangement clip commands
+                        elif command_type == "create_arrangement_midi_clip":
+                            track_index = params.get("track_index", 0)
+                            start_time = params.get("start_time", 0.0)
+                            length = params.get("length", 4.0)
+                            result = self._create_arrangement_midi_clip(track_index, start_time, length)
+                        elif command_type == "duplicate_clip_to_arrangement":
+                            track_index = params.get("track_index", 0)
+                            clip_index = params.get("clip_index", 0)
+                            destination_time = params.get("destination_time", 0.0)
+                            result = self._duplicate_clip_to_arrangement(track_index, clip_index, destination_time)
+                        elif command_type == "add_notes_to_arrangement_clip":
+                            track_index = params.get("track_index", 0)
+                            clip_index = params.get("clip_index", 0)
+                            notes = params.get("notes", [])
+                            result = self._add_notes_to_arrangement_clip(track_index, clip_index, notes)
+                        elif command_type == "remove_arrangement_clip_notes":
+                            track_index = params.get("track_index", 0)
+                            clip_index = params.get("clip_index", 0)
+                            from_time = params.get("from_time", 0.0)
+                            time_span = params.get("time_span", 1e9)
+                            from_pitch = params.get("from_pitch", 0)
+                            pitch_span = params.get("pitch_span", 128)
+                            result = self._remove_arrangement_clip_notes(track_index, clip_index, from_time, time_span, from_pitch, pitch_span)
+                        elif command_type == "delete_arrangement_clip":
+                            track_index = params.get("track_index", 0)
+                            clip_index = params.get("clip_index", 0)
+                            result = self._delete_arrangement_clip(track_index, clip_index)
+                        elif command_type == "set_arrangement_clip_name":
+                            track_index = params.get("track_index", 0)
+                            clip_index = params.get("clip_index", 0)
+                            name = params.get("name", "")
+                            result = self._set_arrangement_clip_name(track_index, clip_index, name)
+                        # Transport / arrangement navigation commands
+                        elif command_type == "set_song_time":
+                            time = params.get("time", 0.0)
+                            result = self._set_song_time(time)
+                        elif command_type == "jump_by":
+                            beats = params.get("beats", 0.0)
+                            result = self._jump_by(beats)
+                        elif command_type == "jump_to_cue_point":
+                            index = params.get("index", 0)
+                            result = self._jump_to_cue_point(index)
+                        elif command_type == "continue_playing":
+                            result = self._continue_playing()
+                        elif command_type == "set_loop_range":
+                            start = params.get("start", 0.0)
+                            length = params.get("length", 4.0)
+                            result = self._set_loop_range(start, length)
+                        elif command_type == "set_loop_enabled":
+                            enabled = params.get("enabled", True)
+                            result = self._set_loop_enabled(enabled)
+
                         # Put the result in the queue
                         response_queue.put({"status": "success", "result": result})
                     except Exception as e:
@@ -499,7 +607,7 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                 
                 # Wait for the response with a timeout
                 try:
-                    task_timeout = 25.0 if command_type in ["start_audio_capture", "finish_audio_capture"] else 10.0
+                    task_timeout = MAIN_THREAD_COMMAND_TIMEOUTS.get(command_type, DEFAULT_MAIN_THREAD_TIMEOUT)
                     task_response = response_queue.get(timeout=task_timeout)
                     if task_response.get("status") == "error":
                         response["status"] = "error"
@@ -516,6 +624,10 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                 response["result"] = self._get_browser_item(uri, path)
             elif command_type == "audio_capture_status":
                 response["result"] = self._audio_capture_status(params)
+            elif command_type == "midi_program_change_status":
+                response["result"] = self._midi_program_change_status(params)
+            elif command_type == "native_program_change_status":
+                response["result"] = self._native_program_change_status(params)
             elif command_type == "get_browser_categories":
                 category_type = params.get("category_type", "all")
                 response["result"] = self._get_browser_categories(category_type)
@@ -534,6 +646,14 @@ class AbletonMCP(ControlSurface, SessionMixin, TrackMixin, DeviceMixin, BrowserM
                 track_index = params.get("track_index", 0)
                 device_index = params.get("device_index", 0)
                 response["result"] = self._get_device_parameters(track_index, device_index)
+            elif command_type == "get_plugin_presets":
+                track_index = params.get("track_index", 0)
+                device_index = params.get("device_index", 0)
+                response["result"] = self._get_plugin_presets(track_index, device_index)
+            elif command_type == "get_clip_program_change":
+                track_index = params.get("track_index", 0)
+                clip_index = params.get("clip_index", 0)
+                response["result"] = self._get_clip_program_change(track_index, clip_index)
             elif command_type == "get_track_monitoring":
                 track_index = params.get("track_index", 0)
                 response["result"] = self._get_track_monitoring(track_index)

@@ -39,7 +39,7 @@ async def server_lifespan(server: FastMCP) -> AsyncIterator[Dict[str, Any]]:
 # Create the MCP server with lifespan support
 mcp = FastMCP(
     "AbletonMCP",
-    description="Ableton Live integration through the Model Context Protocol",
+    instructions="Ableton Live integration through the Model Context Protocol",
     lifespan=server_lifespan
 )
 
@@ -56,8 +56,13 @@ from . import consolidated_device  # noqa: F401, E402
 from . import consolidated_effects  # noqa: F401, E402
 from . import consolidated_eq  # noqa: F401, E402
 from . import consolidated_browser  # noqa: F401, E402
+from . import consolidated_drum_rack  # noqa: F401, E402
 from . import consolidated_automation  # noqa: F401, E402
+from . import consolidated_arrangement  # noqa: F401, E402
 from . import consolidated_audio_capture  # noqa: F401, E402
+from . import consolidated_midi_program_change  # noqa: F401, E402
+from . import consolidated_native_program_change  # noqa: F401, E402
+from . import tool_contracts  # noqa: F401, E402
 
 # Note: MCP Resources support will be added in a future update
 # The FastMCP framework's resource API needs further investigation

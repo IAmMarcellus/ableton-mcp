@@ -256,30 +256,41 @@ def install_remote_script(ableton_path: Optional[str] = None, force: bool = Fals
             shutil.copytree(source_item, target_item, dirs_exist_ok=True)
             print(f"Copied directory {item}")
 
-    helper_path = os.path.join(target_path, "MaxForLive", "AbletonMCP_AudioCapture.amxd")
-    if os.path.exists(helper_path):
-        print(f"Installed audio capture helper: {helper_path}")
+    audio_helper_path = os.path.join(target_path, "MaxForLive", "AbletonMCP_AudioCapture.amxd")
+    if os.path.exists(audio_helper_path):
+        print(f"Installed audio capture helper: {audio_helper_path}")
     else:
         print("Warning: audio capture helper was not found after install")
+    program_change_helper_path = os.path.join(target_path, "MaxForLive", "AbletonMCP_ProgramChange.amxd")
+    if os.path.exists(program_change_helper_path):
+        print(f"Installed Program Change helper: {program_change_helper_path}")
+    else:
+        print("Warning: Program Change helper was not found after install")
 
     user_library_path = os.path.expanduser("~/Music/Ableton/User Library")
     if os.path.isdir(user_library_path):
-        user_helper_dir = os.path.join(
-            user_library_path,
-            "Presets",
-            "Audio Effects",
-            "Max Audio Effect",
-            "AbletonMCP",
-        )
-        os.makedirs(user_helper_dir, exist_ok=True)
         source_helper_dir = os.path.join(source_path, "MaxForLive")
-        for helper_file in ["AbletonMCP_AudioCapture.amxd", "AbletonMCP_AudioCapture.js"]:
-            source_helper = os.path.join(source_helper_dir, helper_file)
-            if os.path.exists(source_helper):
-                shutil.copy2(source_helper, os.path.join(user_helper_dir, helper_file))
-        print(f"Installed browser-loadable audio capture helper to: {user_helper_dir}")
+        helper_targets = [
+            (
+                "audio capture",
+                os.path.join(user_library_path, "Presets", "Audio Effects", "Max Audio Effect", "AbletonMCP"),
+                ["AbletonMCP_AudioCapture.amxd", "AbletonMCP_AudioCapture.js"],
+            ),
+            (
+                "Program Change",
+                os.path.join(user_library_path, "Presets", "MIDI Effects", "Max MIDI Effect", "AbletonMCP"),
+                ["AbletonMCP_ProgramChange.amxd", "AbletonMCP_ProgramChange.js"],
+            ),
+        ]
+        for helper_name, user_helper_dir, helper_files in helper_targets:
+            os.makedirs(user_helper_dir, exist_ok=True)
+            for helper_file in helper_files:
+                source_helper = os.path.join(source_helper_dir, helper_file)
+                if os.path.exists(source_helper):
+                    shutil.copy2(source_helper, os.path.join(user_helper_dir, helper_file))
+            print(f"Installed browser-loadable {helper_name} helper to: {user_helper_dir}")
     else:
-        print("Warning: Ableton User Library not found; audio capture helper auto-load may not work")
+        print("Warning: Ableton User Library not found; helper auto-load may not work")
 
     is_wsl = 'wsl' in platform.uname().release.lower()
     if is_wsl:

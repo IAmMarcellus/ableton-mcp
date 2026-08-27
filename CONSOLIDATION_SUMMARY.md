@@ -37,7 +37,7 @@ The original implementation had 61 separate tools spread across 6 files:
 
 **Browser (4 tools):**
 - get_browser_tree, get_browser_items_at_path
-- load_instrument_or_effect, load_drum_kit
+- load_instrument_or_effect, drum_rack_management
 
 **Automation (11 tools):**
 - get_clip_envelope, set_clip_envelope, clear_clip_envelope
@@ -45,7 +45,7 @@ The original implementation had 61 separate tools spread across 6 files:
 - start_automation_recording, stop_automation_recording, get_automation_recording_status
 - draw_automation_curve, add_automation_points
 
-### After: 15 Consolidated Tools
+### After: 16 Consolidated Tools
 
 #### 1. **session_control**
 - Actions: get_info, set_tempo, start_playback, stop_playback
@@ -84,18 +84,22 @@ The original implementation had 61 separate tools spread across 6 files:
 - Consolidates 2 → 1 tool
 
 #### 10. **browser_loading**
-- Actions: load_instrument_or_effect, load_drum_kit
-- Consolidates 2 → 1 tool
+- Actions: load_instrument_or_effect, ensure_playable_instrument
+- Consolidates browser device loading into 1 tool
 
-#### 11. **clip_automation**
+#### 11. **drum_rack_management**
+- Actions: create, update_pads, inspect
+- Manages Drum Rack pad contents by MIDI note
+
+#### 12. **clip_automation**
 - Actions: get_envelope, set_envelope, clear_envelope
 - Consolidates 3 → 1 tool
 
-#### 12. **arrangement_automation**
+#### 13. **arrangement_automation**
 - Actions: get, set, clear, draw_curve, add_points
 - Consolidates 5 → 1 tool
 
-#### 13. **automation_recording**
+#### 14. **automation_recording**
 - Actions: start, stop, get_status
 - Consolidates 3 → 1 tool
 

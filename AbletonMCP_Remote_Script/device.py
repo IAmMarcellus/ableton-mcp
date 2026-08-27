@@ -20,17 +20,119 @@ class DeviceMixin:
             return "rack"
         else:
             return "device"
+
+    def _get_track_device(self, track_index, device_index):
+        track = get_track_by_index(self._song, track_index)
+
+        if device_index < 0 or device_index >= len(track.devices):
+            raise IndexError("Device index out of range")
+
+        return track.devices[device_index]
+
+    def _plugin_presets_supported(self, device):
+        return (
+            getattr(device, "class_name", None) == "PluginDevice"
+            and hasattr(device, "presets")
+            and hasattr(device, "selected_preset_index")
+        )
+
+    def _get_plugin_presets(self, track_index, device_index):
+        """Get host-exposed presets for a plugin device."""
+        try:
+            device = self._get_track_device(track_index, device_index)
+            supports_plugin_presets = self._plugin_presets_supported(device)
+            presets = []
+            selected_index = None
+            selected_name = None
+
+            if supports_plugin_presets:
+                presets = [str(preset) for preset in list(device.presets)]
+                selected_index = int(device.selected_preset_index)
+                if 0 <= selected_index < len(presets):
+                    selected_name = presets[selected_index]
+
+            return {
+                "status": "ok",
+                "device_name": device.name,
+                "device_class": device.class_name,
+                "device_type": self._get_device_type(device),
+                "supports_plugin_presets": supports_plugin_presets,
+                "selected_preset_index": selected_index,
+                "selected_preset_name": selected_name,
+                "total_presets": len(presets),
+                "presets": [
+                    {"index": index, "name": name}
+                    for index, name in enumerate(presets)
+                ],
+            }
+        except Exception as e:
+            self.log_message("Error getting plugin presets: " + str(e))
+            self.log_message(traceback.format_exc())
+            raise
+
+    def _select_plugin_preset(self, track_index, device_index, preset_index=None, preset_name=None):
+        """Select a host-exposed plugin preset by index or name."""
+        try:
+            device = self._get_track_device(track_index, device_index)
+            if not self._plugin_presets_supported(device):
+                return {
+                    "status": "unsupported",
+                    "device_name": device.name,
+                    "device_class": device.class_name,
+                    "device_type": self._get_device_type(device),
+                    "supports_plugin_presets": False,
+                    "message": "Device does not expose host plugin presets.",
+                }
+
+            presets = [str(preset) for preset in list(device.presets)]
+            if preset_index is None and preset_name is None:
+                raise ValueError("Either preset_index or preset_name must be provided")
+
+            target_index = None
+            if preset_index is not None:
+                target_index = int(preset_index)
+                if target_index < 0 or target_index >= len(presets):
+                    raise IndexError("Preset index out of range")
+            else:
+                exact_matches = [
+                    index for index, name in enumerate(presets)
+                    if name == preset_name
+                ]
+                if not exact_matches:
+                    preset_name_lower = str(preset_name).lower()
+                    exact_matches = [
+                        index for index, name in enumerate(presets)
+                        if name.lower() == preset_name_lower
+                    ]
+                if not exact_matches:
+                    raise ValueError("Preset '{0}' not found".format(preset_name))
+                if len(exact_matches) > 1:
+                    raise ValueError("Preset name '{0}' matched multiple presets".format(preset_name))
+                target_index = exact_matches[0]
+
+            device.selected_preset_index = target_index
+            selected_index = int(device.selected_preset_index)
+            selected_name = presets[selected_index] if 0 <= selected_index < len(presets) else None
+
+            return {
+                "status": "ok",
+                "device_name": device.name,
+                "device_class": device.class_name,
+                "device_type": self._get_device_type(device),
+                "supports_plugin_presets": True,
+                "selected_preset_index": selected_index,
+                "selected_preset_name": selected_name,
+                "total_presets": len(presets),
+            }
+        except Exception as e:
+            self.log_message("Error selecting plugin preset: " + str(e))
+            self.log_message(traceback.format_exc())
+            raise
     
     def _get_device_parameters(self, track_index, device_index):
         """Get all parameters for a device"""
         try:
-            # Get the track using the helper function that handles return tracks
-            track = get_track_by_index(self._song, track_index)
-            
-            if device_index < 0 or device_index >= len(track.devices):
-                raise IndexError("Device index out of range")
-            
-            device = track.devices[device_index]
+            device = self._get_track_device(track_index, device_index)
             
             # Get all parameters for the device
             parameters = []
@@ -45,6 +147,7 @@ class DeviceMixin:
                     "value": param.value,
                     "min": param.min,
                     "max": param.max,
+                    "is_quantized": param.is_quantized,
                 }
                 
                 # Add value items for quantized parameters (e.g., filter types)
@@ -69,13 +172,7 @@ class DeviceMixin:
     def _set_device_parameter(self, track_index, device_index, parameter_name=None, parameter_index=None, value=None):
         """Set a device parameter by name or index"""
         try:
-            # Get the track using the helper function that handles return tracks
-            track = get_track_by_index(self._song, track_index)
-            
-            if device_index < 0 or device_index >= len(track.devices):
-                raise IndexError("Device index out of range")
-            
-            device = track.devices[device_index]
+            device = self._get_track_device(track_index, device_index)
             
             # Find the parameter by name or index
             parameter = None
