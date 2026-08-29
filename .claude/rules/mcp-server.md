@@ -42,4 +42,12 @@ Hold the pooled connection for the entire operation. `consolidated_eq.py:36` ope
 
 ## Verify
 
-`uv run --with pytest pytest tests/test_tool_contracts.py`. pytest is not a declared dependency, hence `--with`. Never run bare `pytest` — it collects the live integration scripts.
+`uv run --with pytest --with-editable . pytest tests/test_tool_contracts.py`. Both flags are load-bearing: pytest is not a declared dependency, and without `--with-editable .` the project is not importable from a bare `uv run`, so collection fails with `ModuleNotFoundError: No module named 'MCP_Server'`. Never run bare `pytest` — it collects the live integration scripts.
+
+## Pooled connections go stale silently
+
+`AbletonConnectionPool._test_connection` must keep its EOF check. When Live's Remote Script reloads it rebinds port 9877 and drops the sockets it had accepted, leaving the pool's in `CLOSE_WAIT` — where `SO_ERROR` is 0, the send buffer is still writable and `getpeername()` still answers. All three of the original checks passed a dead socket, the first write then succeeded into the buffer, and the user saw `Connection to Ableton lost: [Errno 32] Broken pipe` on a later one. Readability is the only signal that separates the two, since nothing is outstanding between requests.
+
+`send_command` retries once, and only when `command_sent` is still false — proof the request never left this process, so a replay cannot repeat an edit or start a second recording. **Do not widen that gate to a modifying-command list**: such a list cannot know about wire commands added later, whereas delivery is a fact about this call. A failure *after* the send is never retried, because a lost response and a lost acknowledgement are indistinguishable.
+
+Covered by `tests/test_connection_pool_staleness.py`, which is offline-safe. Its TCP-pair helper is deliberate — `socket.socketpair()` is AF_UNIX and does not reproduce `CLOSE_WAIT`, so a version of that test written with one passed against the unfixed code.

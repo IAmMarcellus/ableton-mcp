@@ -231,7 +231,35 @@ class AbletonConnectionPool:
                 return False
             # 3) getpeername succeeds for connected sockets
             conn.sock.getpeername()
-            
+
+            # 4) Not at EOF.
+            #
+            # This is the check that decides whether a pooled connection survives Live's
+            # Remote Script reloading underneath it. When the script rebinds port 9877 it
+            # closes the sockets it had accepted, leaving ours in CLOSE_WAIT -- where every
+            # check above still passes: SO_ERROR is 0, the send buffer is still writable, and
+            # the peer address is still known. The first write then succeeds into the buffer
+            # and only a later one raises EPIPE, which is why this used to surface to the user
+            # as "Connection to Ableton lost: [Errno 32] Broken pipe" from send_command rather
+            # than as a connection that simply failed validation and got replaced.
+            #
+            # Nothing is outstanding on this socket at this point -- it is a request/response
+            # protocol and we are between requests -- so anything readable is either EOF (the
+            # peer is gone) or an unread response left behind by a command that timed out.
+            # Reusing the second would answer the next command with the previous one's result,
+            # so neither is reusable.
+            readable, _, _ = select.select([conn.sock], [], [], 0)
+            if readable:
+                try:
+                    peeked = conn.sock.recv(1, socket.MSG_PEEK | socket.MSG_DONTWAIT)
+                except BlockingIOError:
+                    # select raced us and there is nothing pending after all; the socket is
+                    # fine. Peeking cannot consume anything, so this is safe to shrug off.
+                    peeked = None
+                if peeked is not None:
+                    conn.sock.settimeout(original_timeout)
+                    return False
+
             # Restore original timeout before returning
             conn.sock.settimeout(original_timeout)
             return True
@@ -430,8 +458,13 @@ class AbletonConnection:
             except Exception:
                 pass
         
-    def send_command(self, command_type: str, params: Dict[str, Any] = None, max_total_seconds: float = 30.0) -> Dict[str, Any]:
-        """Send a command to Ableton and return the response"""
+    def send_command(self, command_type: str, params: Dict[str, Any] = None, max_total_seconds: float = 30.0,
+                     _allow_reconnect_retry: bool = True) -> Dict[str, Any]:
+        """Send a command to Ableton and return the response.
+
+        `_allow_reconnect_retry` is internal: it is cleared on the one retry this method
+        makes so a persistently dead connection cannot recurse.
+        """
         if not self.sock and not self.connect():
             raise ConnectionError("Not connected to Ableton")
         
@@ -455,14 +488,19 @@ class AbletonConnection:
             "prepare_audio_capture", "start_audio_capture", "finish_audio_capture"
         ]
         
+        # Whether the command has left this process. Gates the reconnect retry below: it is
+        # the difference between "Ableton never saw this" and "Ableton may have applied it".
+        command_sent = False
+
         try:
             logger.info(f"Sending command: {command_type} with params: {params}")
-            
+
             # Ensure timeout applies to both send and receive phases
             self.sock.settimeout(8.0)
-            
+
             # Send the command
             self.sock.sendall(json.dumps(command).encode('utf-8'))
+            command_sent = True
             logger.info("Command sent, waiting for response...")
             
             # For state-modifying commands, add a small delay to give Ableton time to process
@@ -497,6 +535,34 @@ class AbletonConnection:
         except (ConnectionError, BrokenPipeError, ConnectionResetError) as e:
             logger.error(f"Socket connection error: {str(e)}")
             self.disconnect()
+
+            # A connection that died *before the command left this process* cost nothing but
+            # the socket: Ableton never saw the request, so re-sending it once on a fresh
+            # connection cannot repeat an edit, re-arm a track, or start a second recording.
+            # That is the whole gate -- it is a proof about delivery, not a guess from the
+            # command name, so it stays correct for commands added later that no
+            # is_modifying_command list would know about.
+            #
+            # A failure *after* the send is deliberately not retried. The command may have
+            # been applied and only the response lost, and replaying `start_audio_capture` or
+            # `create_clip` in that state is worse than reporting the error.
+            #
+            # `_test_connection` should now catch the stale-pool case before we ever get here;
+            # this covers the residual race where the peer closes between that check and this
+            # send, which no amount of validation can close.
+            if not command_sent and _allow_reconnect_retry:
+                logger.warning(
+                    f"{command_type} was never sent; reconnecting and retrying once"
+                )
+                if self.connect():
+                    return self.send_command(
+                        command_type,
+                        params,
+                        max_total_seconds=max_total_seconds,
+                        _allow_reconnect_retry=False,
+                    )
+                logger.error("Reconnect failed; reporting the original connection loss")
+
             raise Exception(f"Connection to Ableton lost: {str(e)}")
         except json.JSONDecodeError as e:
             logger.error(f"Invalid JSON response from Ableton: {str(e)}")
