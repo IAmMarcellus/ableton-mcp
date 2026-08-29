@@ -1,5 +1,125 @@
 # Browser-related functionality for AbletonMCP Remote Script
+import time
 import traceback
+
+try:  # Live 11+ runs Python 3; the fallback keeps the 2.7 path this script also supports
+    from urllib.parse import unquote
+except ImportError:  # pragma: no cover - Live 10 and earlier
+    from urllib import unquote
+
+
+# The roots Live exposes on `Application.browser`, in the order an exhaustive walk visits them.
+_BROWSER_ROOT_CATEGORIES = [
+    'instruments',
+    'sounds',
+    'drums',
+    'audio_effects',
+    'midi_effects',
+    'plugins',
+    'user_library',
+    'user_folders',
+    'packs',
+    'max_for_live',
+    'clips',
+    'samples',
+    'current_project',
+]
+
+# The category segment of a `query:` URI, mapped onto the browser attribute holding it.
+_URI_CATEGORY_HINTS = {
+    'instruments': 'instruments',
+    'sounds': 'sounds',
+    'drums': 'drums',
+    'audio effects': 'audio_effects',
+    'midi effects': 'midi_effects',
+    'plugins': 'plugins',
+    'user library': 'user_library',
+    'user folders': 'user_folders',
+    'packs': 'packs',
+    'max for live': 'max_for_live',
+    'clips': 'clips',
+    'samples': 'samples',
+    'current project': 'current_project',
+}
+
+# Ceilings for one URI lookup. Sized against measured behaviour: a legitimate deep hit
+# (`query:Plugins#VST:Local:Serum`) took 6.6s, so 15s leaves headroom, and both sit far
+# enough inside the MCP socket budget (60s) that an exhausted search returns a real error
+# instead of surfacing as a timeout the caller cannot interpret.
+BROWSER_SEARCH_MAX_SECONDS = 15.0
+BROWSER_SEARCH_MAX_NODES = 200000
+
+
+class _BrowserSearchBudget(object):
+    """Wall clock and node ceiling for one browser URI lookup.
+
+    Live runs Remote Script code on its **main thread**, so an unbounded tree walk does not
+    merely take a long time -- it freezes the entire Live UI for as long as it runs, and the
+    client's own socket timeout cannot stop it, because by then the work is inside Live and
+    nothing can cancel it.
+
+    Observed 2026-08-29: `query:Audio Effects#Delay` is a search expression, not any item's
+    `uri`, so `_find_browser_item_by_uri` matched nothing and visited the whole tree to
+    `max_depth`. Live sat at ~180% CPU with its main thread parked inside a timer callback,
+    unusable for more than ten minutes across two attempts, long after the caller had given
+    up at 30s and re-sent the same request.
+    """
+
+    def __init__(self, max_seconds=None, max_nodes=None):
+        if max_seconds is None:
+            max_seconds = BROWSER_SEARCH_MAX_SECONDS
+        if max_nodes is None:
+            max_nodes = BROWSER_SEARCH_MAX_NODES
+        self.deadline = time.time() + max_seconds
+        self.nodes_remaining = max_nodes
+        self.exhausted = False
+
+    def spend(self):
+        """Charge one visited node. Returns False once the budget is gone.
+
+        The clock is only read when a node is charged, so an exhausted budget costs nothing
+        to re-check as the recursion unwinds.
+        """
+        if self.exhausted:
+            return False
+        self.nodes_remaining -= 1
+        if self.nodes_remaining <= 0 or time.time() > self.deadline:
+            self.exhausted = True
+            return False
+        return True
+
+
+def _uri_category_hint(uri):
+    """The browser root a `query:Category#...` URI names, or None if it names nothing known.
+
+    Pure string work -- no Live API call -- so a miss costs nothing.
+    """
+    if not uri:
+        return None
+    prefix = 'query:'
+    if not uri.startswith(prefix):
+        return None
+    category = uri[len(prefix):].split('#', 1)[0]
+    try:
+        category = unquote(category)
+    except Exception:
+        pass
+    return _URI_CATEGORY_HINTS.get(category.strip().lower())
+
+
+def _ordered_root_categories(uri):
+    """Root categories to search, the one the URI names first.
+
+    `audio_effects` is fourth in the declared order, so looking one up used to walk
+    `instruments`, `sounds` and `drums` in full first -- three unrelated trees, paid for on
+    Live's main thread, before the search reached the right one. Falls back to the plain
+    order whenever the URI names nothing recognisable, which leaves every non-`query:` URI
+    behaving exactly as it did.
+    """
+    hinted = _uri_category_hint(uri)
+    if hinted is None:
+        return _BROWSER_ROOT_CATEGORIES
+    return [hinted] + [name for name in _BROWSER_ROOT_CATEGORIES if name != hinted]
 
 
 class BrowserMixin:
@@ -351,8 +471,26 @@ class BrowserMixin:
                 return cached_item
             self._evict_browser_uri_cache_entry(uri)
 
-        item = self._find_browser_item_by_uri(browser, uri, max_depth=max_depth)
+        budget = _BrowserSearchBudget()
+        item = self._find_browser_item_by_uri(
+            browser, uri, max_depth=max_depth, budget=budget
+        )
         if not item:
+            if budget.exhausted:
+                # Distinguished from a plain miss on purpose. "Not found" invites the caller
+                # to try a different URI; this one has to say the search itself was cut off,
+                # or the caller re-sends the same request and queues a second freeze behind
+                # the first -- exactly what happened on 2026-08-29.
+                raise ValueError(
+                    "Browser search for URI '{0}' was stopped after its budget "
+                    "({1:.0f}s / {2} items) without finding a match. Live runs this search on "
+                    "its main thread, so it is cut off rather than left to freeze the UI. This "
+                    "usually means the URI is a search expression rather than a real item URI: "
+                    "use browser_navigation get_items_at_path to locate the item, then load the "
+                    "exact uri that listing reports.".format(
+                        uri, BROWSER_SEARCH_MAX_SECONDS, BROWSER_SEARCH_MAX_NODES
+                    )
+                )
             raise ValueError("Browser item with URI '{0}' not found".format(uri))
         if require_loadable and hasattr(item, "is_loadable") and not item.is_loadable:
             raise ValueError("Browser item with URI '{0}' is not loadable".format(uri))
@@ -366,10 +504,18 @@ class BrowserMixin:
         cache = self._get_browser_uri_cache()
         cache.pop(uri, None)
     
-    def _find_browser_item_by_uri(self, browser_or_item, uri, max_depth=10, current_depth=0):
-        """Find a browser item by its URI"""
+    def _find_browser_item_by_uri(self, browser_or_item, uri, max_depth=10, current_depth=0, budget=None):
+        """Find a browser item by its URI.
+
+        Depth-first. A hit returns immediately; a miss visits every node within `max_depth`,
+        which is the case `budget` exists to bound -- see `_BrowserSearchBudget`. Callers that
+        need to tell "no such item" apart from "search cut short" pass their own budget and
+        read `budget.exhausted` afterwards.
+        """
+        if budget is None:
+            budget = _BrowserSearchBudget()
         try:
-            if current_depth > max_depth:
+            if current_depth > max_depth or not budget.spend():
                 return None
             
             # Check if this item has the URI we're looking for
@@ -379,36 +525,29 @@ class BrowserMixin:
             # If this item has children, search them recursively
             if hasattr(browser_or_item, 'children') and browser_or_item.children:
                 for child in browser_or_item.children:
-                    result = self._find_browser_item_by_uri(child, uri, max_depth, current_depth + 1)
+                    result = self._find_browser_item_by_uri(
+                        child, uri, max_depth, current_depth + 1, budget
+                    )
                     if result:
                         return result
+                    if budget.exhausted:
+                        return None
             
-            # If this is the browser root, check the categories Live exposes.
-            root_categories = [
-                'instruments',
-                'sounds',
-                'drums',
-                'audio_effects',
-                'midi_effects',
-                'plugins',
-                'user_library',
-                'user_folders',
-                'packs',
-                'max_for_live',
-                'clips',
-                'samples',
-                'current_project',
-            ]
-            for category in root_categories:
+            # If this is the browser root, check the categories Live exposes -- the one the
+            # URI names first, so a hit does not pay for unrelated trees on the way.
+            for category in _ordered_root_categories(uri):
                 if hasattr(browser_or_item, category):
                     result = self._find_browser_item_by_uri(
                         getattr(browser_or_item, category),
                         uri,
                         max_depth,
-                        current_depth + 1
+                        current_depth + 1,
+                        budget
                     )
                     if result:
                         return result
+                    if budget.exhausted:
+                        return None
             
             return None
             

@@ -6,6 +6,15 @@ from mcp.server.fastmcp import Context
 from . import mcp, get_ableton_connection
 from ..utils import format_tree
 
+# Browser commands walk Live's browser tree on Live's **main thread**, so they are the
+# slowest thing this server asks for and the only ones that routinely need more than the
+# 30s default: a legitimate deep lookup measured 6.6s, and a cold tree can be far worse.
+# The Remote Script bounds its own search well inside this (BROWSER_SEARCH_MAX_SECONDS),
+# so hitting this ceiling means Live is wedged on something else, not that the search is
+# merely slow.
+BROWSER_COMMAND_TIMEOUT_SECONDS = 60.0
+
+
 logger = logging.getLogger("AbletonMCPServer")
 
 PLAYABLE_DEVICE_TYPES = {"plugin", "instrument_rack", "drum_device"}
@@ -59,9 +68,11 @@ def browser_navigation(ctx: Context, action: str, params: Optional[Dict[str, Any
             
             if action == "get_tree":
                 category_type = params.get("category_type", "all")
-                result = ableton.send_command("get_browser_tree", {
-                    "category_type": category_type
-                })
+                result = ableton.send_command(
+                    "get_browser_tree",
+                    {"category_type": category_type},
+                    max_total_seconds=BROWSER_COMMAND_TIMEOUT_SECONDS,
+                )
                 
                 # Check if we got any categories
                 if "available_categories" in result and len(result.get("categories", [])) == 0:
@@ -85,9 +96,11 @@ def browser_navigation(ctx: Context, action: str, params: Optional[Dict[str, Any
                 if path is None:
                     return "Error: path parameter is required for get_items_at_path action"
                 
-                result = ableton.send_command("get_browser_items_at_path", {
-                    "path": path
-                })
+                result = ableton.send_command(
+                    "get_browser_items_at_path",
+                    {"path": path},
+                    max_total_seconds=BROWSER_COMMAND_TIMEOUT_SECONDS,
+                )
                 
                 # Check if there was an error with available categories
                 if "error" in result and "available_categories" in result:
@@ -138,10 +151,11 @@ def browser_loading(ctx: Context, action: str, params: Optional[Dict[str, Any]] 
                 if track_index is None or uri is None:
                     return "Error: track_index and uri parameters are required for load_instrument_or_effect action"
                     
-                result = ableton.send_command("load_browser_item", {
-                    "track_index": track_index,
-                    "item_uri": uri
-                })
+                result = ableton.send_command(
+                    "load_browser_item",
+                    {"track_index": track_index, "item_uri": uri},
+                    max_total_seconds=BROWSER_COMMAND_TIMEOUT_SECONDS,
+                )
                 
                 # Check if the instrument was loaded successfully
                 if result.get("loaded", False):
