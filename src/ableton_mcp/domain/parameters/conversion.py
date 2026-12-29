@@ -83,7 +83,9 @@ def normalized_to_musical(
         if schema.scaling == ScalingType.CUSTOM:
             return _normalized_to_custom(normalized_value, schema)
         convert = _FROM_NORMALIZED[schema.scaling]
-        return convert(normalized_value, schema.range_min, schema.range_max)
+        value = convert(normalized_value, schema.range_min, schema.range_max)
+        # exp(log(endpoint)) can cross the schema boundary by a few ULPs.
+        return max(float(schema.range_min), min(value, float(schema.range_max)))
     except (ParameterConversionError, ValueError, ArithmeticError) as exc:
         raise ParameterConversionError(
             f"Failed to convert normalized value {normalized_value} for {device_name} parameter '{parameter_name}': {exc}"

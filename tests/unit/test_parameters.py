@@ -3,7 +3,7 @@
 import math
 
 import pytest
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 
 from ableton_mcp.domain.parameters.conversion import (
@@ -47,6 +47,8 @@ def test_scale_round_trips(device: str, parameter: str, values: list[float]) -> 
 
 
 @given(st.floats(min_value=0, max_value=1))
+@example(0.0)
+@example(1.0)
 def test_discrete_and_continuous_scales_have_stable_inverses(fraction: float) -> None:
     for device, schemas in DEVICE_SCHEMAS.items():
         for name, schema in schemas.items():
@@ -57,9 +59,7 @@ def test_discrete_and_continuous_scales_have_stable_inverses(fraction: float) ->
                 expected = index / (len(schema.allowed_values) - 1)
             else:
                 assert isinstance(value, float)
-                # exp(log(endpoint)) can differ by a few ULPs.
-                assert schema.range_min - 1e-9 <= value <= schema.range_max + 1e-9
-                value = max(schema.range_min, min(value, schema.range_max))
+                assert schema.range_min <= value <= schema.range_max
                 expected = fraction
             assert musical_to_normalized(device, name, value) == pytest.approx(expected)
 
