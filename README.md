@@ -3,8 +3,6 @@
 
 This tool connects Ableton Live to AI assistants like Claude and Cursor through the Model Context Protocol (MCP), allowing you to control Ableton Live with natural language commands.
 
-This is an enhanced fork of the original [AbletonMCP](https://github.com/ahujasid/ableton-mcp) by Siddharth Ahuja, with significant improvements to make it easier to install and use.
-
 ## What You Can Do With This Tool
 
 - Create and manipulate MIDI and audio tracks
