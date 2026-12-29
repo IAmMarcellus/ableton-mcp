@@ -26,6 +26,8 @@ def _choice(choices: Sequence[MusicalValue], value: MusicalValue) -> MusicalValu
         raise ParameterValidationError(
             f"Invalid value {value} for parameter with allowed values: {list(choices)}"
         )
+    if isinstance(value, bool) or not float(value).is_integer():
+        raise ParameterValidationError("Choice index must be an integer")
     index = int(value)
     if not 0 <= index < len(choices):
         raise ParameterValidationError(
@@ -53,7 +55,8 @@ def _parse_value(unit: ParameterUnit, value: str) -> float:
         if unit in (ParameterUnit.MS, ParameterUnit.SECONDS):
             error = f"Cannot parse time value: '{value}'"
             if "ms" in suffix:
-                return float(suffix.replace("ms", ""))
+                milliseconds = float(suffix.replace("ms", ""))
+                return milliseconds / 1000 if unit == ParameterUnit.SECONDS else milliseconds
             if suffix.endswith("s"):
                 return float(suffix[:-1]) * (1000 if unit == ParameterUnit.MS else 1)
         return float(value)

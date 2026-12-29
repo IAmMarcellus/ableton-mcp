@@ -1,6 +1,7 @@
 """Stable surfaces used by the Remote Script. Live provides these objects at runtime."""
 
 from collections.abc import Sequence
+from typing import SupportsInt
 
 class CuePoint:
     name: str
@@ -14,7 +15,7 @@ class Parameter:
     max: float
     is_enabled: bool
     is_quantized: bool
-    value_items: Sequence[str]
+    value_items: Sequence[object]
 
 class Mixer:
     volume: Parameter
@@ -27,8 +28,8 @@ class Device:
     parameters: Sequence[Parameter]
     can_have_drum_pads: bool
     can_have_chains: bool
-    presets: Sequence[str]
-    selected_preset_index: int
+    presets: Sequence[object]
+    selected_preset_index: SupportsInt
 
 Note = tuple[int, float, float, int, bool]
 

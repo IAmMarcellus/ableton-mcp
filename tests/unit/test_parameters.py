@@ -73,6 +73,7 @@ def test_discrete_and_continuous_scales_have_stable_inverses(fraction: float) ->
         ("Comp", "Attack", "0.01s", 10),
         ("Compressor", "Release", "250 ms", 250),
         ("Reverb", "Decay Time", "1.5s", 1.5),
+        ("Reverb", "Decay Time", "1500 ms", 1.5),
         ("Reverb", "Room Size", "80%", 80),
         ("Delay", "Feedback", "45", 45),
         ("Auto Filter", "Filter Type", "notch", 3),
@@ -102,6 +103,9 @@ def test_units_aliases_and_discrete_labels(
         ("1 Filter Type A", "Invalid Type"),
         ("1 Filter Type A", 8),
         ("1 Filter Type A", -1),
+        ("1 Filter Type A", 0.75),
+        ("1 Filter Type A", -0.25),
+        ("1 Filter Type A", False),
         ("1 Filter Type A", ""),
     ],
 )

@@ -1,15 +1,52 @@
 # Device-related functionality for AbletonMCP Remote Script
 import traceback
-from typing import Dict, List, Optional, Union
+from typing import TYPE_CHECKING, Dict, List, Optional, Union
 
-from .host import LiveHost, LiveObject, Payload
+from .host import LiveHost, Payload
 from .utils import get_track_by_index
+
+if TYPE_CHECKING:
+    from live_host import Device, Parameter
+
+
+_EQ_PRESETS: Dict[str, Payload] = {
+    "low_cut": {
+        "description": "High-pass filter to remove low frequencies",
+        "bands": [{"band": 0, "frequency": 80, "gain": 0, "q": 0.7, "type": "low_cut"}],
+    },
+    "high_cut": {
+        "description": "Low-pass filter to remove high frequencies",
+        "bands": [{"band": 7, "frequency": 8000, "gain": 0, "q": 0.7, "type": "high_cut"}],
+    },
+    "low_shelf": {
+        "description": "Boost/cut low frequencies with shelf",
+        "bands": [{"band": 1, "frequency": 200, "gain": 3, "q": 0.7, "type": "low_shelf"}],
+    },
+    "high_shelf": {
+        "description": "Boost/cut high frequencies with shelf",
+        "bands": [{"band": 6, "frequency": 5000, "gain": 2, "q": 0.7, "type": "high_shelf"}],
+    },
+    "bell": {
+        "description": "Bell curve EQ for mid frequencies",
+        "bands": [{"band": 3, "frequency": 1000, "gain": 3, "q": 1.0, "type": "bell"}],
+    },
+    "notch": {
+        "description": "Notch filter to remove specific frequency",
+        "bands": [{"band": 4, "frequency": 2000, "gain": -12, "q": 5.0, "type": "notch"}],
+    },
+    "flat": {
+        "description": "Reset all bands to flat response",
+        "bands": [
+            {"band": i, "frequency": 1000, "gain": 0, "q": 0.7, "type": "flat"} for i in range(8)
+        ],
+    },
+}
 
 
 class DeviceMixin(LiveHost):
     """Mixin class containing device-related methods for AbletonMCP"""
 
-    def _get_device_type(self, device: LiveObject) -> str:
+    def _get_device_type(self, device: "Device") -> str:
         """Get the type of a device"""
         if device.class_name == "PluginDevice":
             return "plugin"
@@ -24,7 +61,7 @@ class DeviceMixin(LiveHost):
         else:
             return "device"
 
-    def _get_track_device(self, track_index: int, device_index: int) -> LiveObject:
+    def _get_track_device(self, track_index: int, device_index: int) -> "Device":
         track = get_track_by_index(self._song, track_index)
 
         if device_index < 0 or device_index >= len(track.devices):
@@ -32,7 +69,7 @@ class DeviceMixin(LiveHost):
 
         return track.devices[device_index]
 
-    def _plugin_presets_supported(self, device: LiveObject) -> bool:
+    def _plugin_presets_supported(self, device: "Device") -> bool:
         return (
             getattr(device, "class_name", None) == "PluginDevice"
             and hasattr(device, "presets")
@@ -40,7 +77,7 @@ class DeviceMixin(LiveHost):
         )
 
     @staticmethod
-    def _selected_preset_index(device: LiveObject) -> int:
+    def _selected_preset_index(device: "Device") -> int:
         """Read the host's actual selection as a serializable Python index."""
         return int(device.selected_preset_index)
 
@@ -152,7 +189,7 @@ class DeviceMixin(LiveHost):
                 if not param.is_enabled or param.is_quantized and len(param.value_items) <= 1:
                     continue
 
-                param_info = {
+                param_info: Payload = {
                     "index": param_index,
                     "name": param.name,
                     "value": param.value,
@@ -220,6 +257,12 @@ class DeviceMixin(LiveHost):
             self.log_message(traceback.format_exc())
             raise
 
+    def _get_eq_device(self, track_index: int, device_index: int) -> "Device":
+        device = self._get_track_device(track_index, device_index)
+        if "EQ Eight" not in device.name:
+            raise ValueError(f"Device at index {device_index} is not an EQ Eight device")
+        return device
+
     def _set_eq_band(
         self,
         track_index: int,
@@ -232,17 +275,7 @@ class DeviceMixin(LiveHost):
     ) -> Payload:
         """Set parameters for a specific band in an EQ Eight device"""
         try:
-            # Get the track and device
-            track = get_track_by_index(self._song, track_index)
-
-            if device_index < 0 or device_index >= len(track.devices):
-                raise IndexError("Device index out of range")
-
-            device = track.devices[device_index]
-
-            # Verify this is an EQ Eight device
-            if "EQ Eight" not in device.name:
-                raise ValueError(f"Device at index {device_index} is not an EQ Eight device")
+            device = self._get_eq_device(track_index, device_index)
 
             # EQ Eight has 8 bands (0-7)
             if band_index < 0 or band_index > 7:
@@ -282,17 +315,7 @@ class DeviceMixin(LiveHost):
     ) -> Payload:
         """Set global parameters for an EQ Eight device"""
         try:
-            # Get the track and device
-            track = get_track_by_index(self._song, track_index)
-
-            if device_index < 0 or device_index >= len(track.devices):
-                raise IndexError("Device index out of range")
-
-            device = track.devices[device_index]
-
-            # Verify this is an EQ Eight device
-            if "EQ Eight" not in device.name:
-                raise ValueError(f"Device at index {device_index} is not an EQ Eight device")
+            device = self._get_eq_device(track_index, device_index)
 
             results: Payload = {}
 
@@ -335,68 +358,15 @@ class DeviceMixin(LiveHost):
     def _apply_eq_preset(self, track_index: int, device_index: int, preset_type: str) -> Payload:
         """Apply a preset to an EQ Eight device"""
         try:
-            # Get the track and device
-            track = get_track_by_index(self._song, track_index)
+            self._get_eq_device(track_index, device_index)
 
-            if device_index < 0 or device_index >= len(track.devices):
-                raise IndexError("Device index out of range")
-
-            device = track.devices[device_index]
-
-            # Verify this is an EQ Eight device
-            if "EQ Eight" not in device.name:
-                raise ValueError(f"Device at index {device_index} is not an EQ Eight device")
-
-            # Define EQ presets
-            eq_presets: Dict[str, Payload] = {
-                "low_cut": {
-                    "description": "High-pass filter to remove low frequencies",
-                    "bands": [{"band": 0, "frequency": 80, "gain": 0, "q": 0.7, "type": "low_cut"}],
-                },
-                "high_cut": {
-                    "description": "Low-pass filter to remove high frequencies",
-                    "bands": [
-                        {"band": 7, "frequency": 8000, "gain": 0, "q": 0.7, "type": "high_cut"}
-                    ],
-                },
-                "low_shelf": {
-                    "description": "Boost/cut low frequencies with shelf",
-                    "bands": [
-                        {"band": 1, "frequency": 200, "gain": 3, "q": 0.7, "type": "low_shelf"}
-                    ],
-                },
-                "high_shelf": {
-                    "description": "Boost/cut high frequencies with shelf",
-                    "bands": [
-                        {"band": 6, "frequency": 5000, "gain": 2, "q": 0.7, "type": "high_shelf"}
-                    ],
-                },
-                "bell": {
-                    "description": "Bell curve EQ for mid frequencies",
-                    "bands": [{"band": 3, "frequency": 1000, "gain": 3, "q": 1.0, "type": "bell"}],
-                },
-                "notch": {
-                    "description": "Notch filter to remove specific frequency",
-                    "bands": [
-                        {"band": 4, "frequency": 2000, "gain": -12, "q": 5.0, "type": "notch"}
-                    ],
-                },
-                "flat": {
-                    "description": "Reset all bands to flat response",
-                    "bands": [
-                        {"band": i, "frequency": 1000, "gain": 0, "q": 0.7, "type": "flat"}
-                        for i in range(8)
-                    ],
-                },
-            }
-
-            if preset_type not in eq_presets:
-                available_presets = list(eq_presets.keys())
+            if preset_type not in _EQ_PRESETS:
+                available_presets = list(_EQ_PRESETS.keys())
                 raise ValueError(
                     f"EQ preset '{preset_type}' not found. Available presets: {', '.join(available_presets)}"
                 )
 
-            preset = eq_presets[preset_type]
+            preset = _EQ_PRESETS[preset_type]
             results = []
 
             for band_config in preset["bands"]:
@@ -422,8 +392,8 @@ class DeviceMixin(LiveHost):
             raise
 
     def _resolve_device_parameter(
-        self, device: LiveObject, parameter_name: Optional[str], parameter_index: Optional[int]
-    ) -> LiveObject:
+        self, device: "Device", parameter_name: Optional[str], parameter_index: Optional[int]
+    ) -> "Parameter":
         # Find the parameter by name or index
         parameter = None
         if parameter_name is not None:
@@ -449,7 +419,7 @@ class DeviceMixin(LiveHost):
             raise ValueError("Either parameter_name or parameter_index must be provided")
         return parameter
 
-    def _coerce_parameter_value(self, parameter: LiveObject, value: Union[str, float]) -> float:
+    def _coerce_parameter_value(self, parameter: "Parameter", value: Union[str, float]) -> float:
         # Handle quantized parameters (e.g., filter types)
         if parameter.is_quantized and len(parameter.value_items) > 1:
             # If value is a string, find the matching value item
@@ -465,7 +435,8 @@ class DeviceMixin(LiveHost):
 
                 value = value_index
 
-            # Ensure value is an integer for quantized parameters
+            if isinstance(value, bool) or not float(value).is_integer():
+                raise ValueError("Quantized value must be an integer")
             value = int(value)
 
             # Check if value is in range
@@ -478,13 +449,13 @@ class DeviceMixin(LiveHost):
             try:
                 # Convert string values to float for continuous parameters
                 value = float(value)
-            except (ValueError, TypeError):
+            except (ValueError, TypeError) as exc:
                 raise ValueError(
                     f"Value '{value}' cannot be converted to a number for parameter '{parameter.name}'"
-                ) from None
+                ) from exc
 
             # Check if value is within range
-            if value < parameter.min or value > parameter.max:
+            if not parameter.min <= value <= parameter.max:
                 raise ValueError(
                     f"Value {value} out of range for parameter '{parameter.name}' (min: {parameter.min}, max: {parameter.max})"
                 )
@@ -514,11 +485,11 @@ class DeviceMixin(LiveHost):
             type_value = filter_type
         return type_value
 
-    def _find_eq_parameter(self, device: LiveObject, name: str) -> LiveObject:
+    def _find_eq_parameter(self, device: "Device", name: str) -> Optional["Parameter"]:
         return next((param for param in device.parameters if param.name == name), None)
 
     def _write_eq_parameter(
-        self, parameter: LiveObject, key: str, value: Union[str, float]
+        self, parameter: "Parameter", key: str, value: Union[str, float]
     ) -> Union[str, float]:
         """Write the normalized value and report the requested musical units."""
         import math

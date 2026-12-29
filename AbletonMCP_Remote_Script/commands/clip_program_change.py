@@ -384,7 +384,7 @@ class ClipProgramChangeMixin(LiveHost):
                 "clip_index": requested_clip_index,
                 "clip_slot": clip_slot,
                 "created_scene": False,
-                "reused_reserved_clip": bool(clip_slot.has_clip),
+                "reused_reserved_clip": clip_slot.has_clip,
                 "slot_policy": slot_policy,
             }
 

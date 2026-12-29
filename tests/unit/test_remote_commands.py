@@ -99,3 +99,31 @@ def test_helper_reload_matches_target_even_when_old_proxy_is_invalid(
 
     monkeypatch.setattr(surface, "_remove_program_change_helpers_on_track", remove_helper)
     assert surface._reload_bridge_target(track, target, 1, []) == 0
+
+
+@pytest.mark.parametrize("value", ["nan", "inf", "-inf"])
+def test_native_parameter_rejects_nonfinite_strings_before_writing(value):
+    surface, params = _device_with_parameters("Level")
+    surface.log_message = Mock()
+    with pytest.raises(ValueError, match="out of range"):
+        surface._set_device_parameter(0, 0, parameter_name="Level", value=value)
+    assert params[0].value == 0
+
+
+@pytest.mark.parametrize("value", [False, 0.75, -0.5])
+def test_quantized_parameter_requires_a_whole_choice_index(value):
+    surface, params = _device_with_parameters("Mode")
+    surface.log_message = Mock()
+    params[0].is_quantized = True
+    params[0].value_items = ("Stereo", "Mono")
+    params[0].value = 1
+    with pytest.raises(ValueError, match="integer"):
+        surface._set_device_parameter(0, 0, parameter_index=0, value=value)
+    assert params[0].value == 1
+
+
+def test_remote_eq_preset_preserves_band_order_and_gains():
+    surface, params = _device_with_parameters(*(f"{i} Gain A" for i in range(1, 9)))
+    result = surface._apply_eq_preset(0, 0, "flat")
+    assert result["bands_modified"] == [f"Band {i}" for i in range(1, 9)]
+    assert [p.value for p in params] == [0.5] * 8

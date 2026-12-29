@@ -66,3 +66,19 @@ def test_select_plugin_preset_returns_unsupported_result():
 
     assert result["status"] == "unsupported"
     assert result["supports_plugin_presets"] is False
+
+
+def test_preset_proxy_values_become_json_primitives():
+    class Preset:
+        def __str__(self):
+            return "Warm"
+
+    class Index:
+        def __int__(self):
+            return 0
+
+    device = FakeDevice(presets=[Preset()], selected=Index())
+    result = FakeScript(device)._get_plugin_presets(0, 0)
+
+    assert result["selected_preset_index"] == 0
+    assert result["selected_preset_name"] == "Warm"
