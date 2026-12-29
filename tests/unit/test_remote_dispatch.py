@@ -139,6 +139,7 @@ def test_scheduler_timeout_does_not_resubmit_the_command() -> None:
     with pytest.raises(TimeoutError, match="Operation timed out"):
         run_on_main_thread(schedule, command, timeout=0)
     schedule.assert_called_once()
+    schedule.call_args.args[1]()
     command.assert_not_called()
 
 
@@ -174,4 +175,5 @@ def test_worker_thread_cannot_execute_after_scheduler_refusal() -> None:
         future = worker.submit(run_on_main_thread, schedule, command, 0)
         with pytest.raises(AssertionError, match="host refused"):
             future.result(timeout=1)
+    schedule.call_args.args[1]()
     command.assert_not_called()
