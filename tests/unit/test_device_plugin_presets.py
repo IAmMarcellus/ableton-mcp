@@ -1,33 +1,12 @@
 import pytest
 
 from AbletonMCP_Remote_Script.device import DeviceMixin
-
-
-class FakeDevice:
-    def __init__(self, name="Serum", class_name="PluginDevice", presets=None, selected=0):
-        self.name = name
-        self.class_name = class_name
-        self.can_have_drum_pads = False
-        self.can_have_chains = False
-        if presets is not None:
-            self.presets = presets
-            self.selected_preset_index = selected
-
-
-class FakeTrack:
-    def __init__(self, devices):
-        self.devices = devices
-
-
-class FakeSong:
-    def __init__(self, tracks):
-        self.tracks = tracks
-        self.return_tracks = []
+from tests.helpers.live import FakeDevice, FakeSong, FakeTrack
 
 
 class FakeScript(DeviceMixin):
     def __init__(self, device):
-        self._song = FakeSong([FakeTrack([device])])
+        self._song = FakeSong([FakeTrack(devices=[device])])
         self.logs = []
 
     def log_message(self, message):

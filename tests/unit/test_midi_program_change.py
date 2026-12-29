@@ -1,29 +1,12 @@
 import pytest
 
 from AbletonMCP_Remote_Script.midi_program_change import MidiProgramChangeMixin
-
-
-class FakeDevice:
-    def __init__(self, name, class_name="PluginDevice"):
-        self.name = name
-        self.class_name = class_name
-
-
-class FakeTrack:
-    def __init__(self, devices):
-        self.name = "Serum Track"
-        self.devices = devices
-
-
-class FakeSong:
-    def __init__(self, devices):
-        self.tracks = [FakeTrack(devices)]
-        self.return_tracks = []
+from tests.helpers.live import FakeDevice, FakeSong, FakeTrack
 
 
 class FakeScript(MidiProgramChangeMixin):
     def __init__(self, devices):
-        self._song = FakeSong(devices)
+        self._song = FakeSong([FakeTrack(name="Serum Track", devices=devices)])
         self.logs = []
         self.sent_payloads = []
 

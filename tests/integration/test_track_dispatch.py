@@ -11,12 +11,13 @@ from ableton_mcp.tools import track
 from ableton_mcp.transport.protocol import decode_response, encode_command
 from AbletonMCP_Remote_Script.dispatch import process_command
 from AbletonMCP_Remote_Script.track import TrackMixin
+from tests.helpers.live import run_scheduled
 
 
 class OfflineSurface(TrackMixin):
     def __init__(self, target):
         self._song = SimpleNamespace(tracks=[target], return_tracks=[])
-        self.schedule_message = Mock(side_effect=lambda delay, task: task())
+        self.schedule_message = Mock(side_effect=run_scheduled)
         self.log_message = Mock()
 
     def send_command(self, name, params):

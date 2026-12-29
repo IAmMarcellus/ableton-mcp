@@ -1,62 +1,13 @@
-import types
-
 import pytest
 
 from AbletonMCP_Remote_Script.track import TrackMixin
-
-
-class FakeClip:
-    def __init__(self, name="Clip", is_midi_clip=True, include_fields=True):
-        self.name = name
-        self.length = 4.0
-        self.is_midi_clip = is_midi_clip
-        self.is_playing = False
-        if include_fields:
-            self.bank_select_coarse = -1
-            self.bank_select_fine = -1
-            self.program_change = -1
-
-
-class FakeClipSlot:
-    def __init__(self, clip=None):
-        self.clip = clip
-        self.has_clip = clip is not None
-        self.fired = False
-        self.created_length = None
-
-    def create_clip(self, length):
-        self.created_length = length
-        self.clip = FakeClip()
-        self.clip.length = length
-        self.has_clip = True
-
-    def fire(self):
-        self.fired = True
-
-
-class FakeTrack:
-    def __init__(self, slots):
-        self.name = "Track"
-        self.clip_slots = slots
-
-
-class FakeSong:
-    def __init__(self, slots):
-        self.tracks = [FakeTrack(slots)]
-        self.return_tracks = []
-        self.scenes = [object() for _ in slots]
-        self.view = types.SimpleNamespace(detail_clip=None)
-
-    def create_scene(self, index):
-        self.scenes.insert(index, object())
-        for track in self.tracks:
-            track.clip_slots.insert(index, FakeClipSlot())
+from tests.helpers.live import FakeClip, FakeClipSlot, FakeSong, FakeTrack
 
 
 class FakeScript(TrackMixin):
     def __init__(self, slot_or_slots):
         slots = slot_or_slots if isinstance(slot_or_slots, list) else [slot_or_slots]
-        self._song = FakeSong(slots)
+        self._song = FakeSong([FakeTrack(clip_slots=slots)])
         self.logs = []
 
     def log_message(self, message):
