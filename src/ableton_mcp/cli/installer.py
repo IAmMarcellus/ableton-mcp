@@ -3,7 +3,7 @@
 import os
 import shutil
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from importlib.util import find_spec
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -89,35 +89,64 @@ def _copy_script(source: Path, target: Path) -> None:
             raise
 
 
+def _helper_files(source: Path, library: Path) -> list[tuple[Path, Path]]:
+    """Validate both helper pairs before replacing any files."""
+    helpers = [(source / "MaxForLive" / name, path) for name, path in helper_paths(library)]
+    for path, destination in helpers:
+        if not path.is_file():
+            raise FileNotFoundError(f"Missing packaged Max helper {path.name}")
+        if destination.is_symlink() or (destination.exists() and not destination.is_file()):
+            raise RuntimeError(f"Refusing to replace unexpected Max helper target {destination}")
+    return helpers
+
+
+def _copy_helpers(library: Path, helpers: list[tuple[Path, Path]]) -> None:
+    if not library.is_dir():
+        print("Ableton User Library not found. Max helper auto-load may not work.")
+        return
+    for path, destination in helpers:
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, destination)
+        print(f"Installed {destination}")
+
+
+def _deploy(
+    source: Path,
+    scripts: Path,
+    *,
+    user_library: Path,
+    force: bool,
+    restart: bool,
+    request_restart: Callable[[Path], None],
+) -> None:
+    """Use only the supplied paths and restart callback. Discovery belongs to the CLI."""
+    target = scripts / "AbletonMCP"
+    if target.exists() and not force:
+        print(f"Remote Script already installed at {target}. Use --force to replace it.")
+        return
+
+    helpers = _helper_files(source, user_library)
+    _copy_script(source, target)
+    print(f"Installed Remote Script to {target}")
+    _copy_helpers(user_library, helpers)
+
+    if restart:
+        request_restart(scripts)
+    else:
+        print("Save your work and restart Ableton Live to load the new script.")
+
+
 def install_remote_script(
     ableton_path: str | None = None, force: bool = False, *, restart: bool = False
 ) -> None:
     base = ableton_path or find_ableton_script_path()
     if not base or not Path(base).is_dir():
         raise FileNotFoundError("Specify the MIDI Remote Scripts directory with --ableton-path")
-    target = Path(base) / "AbletonMCP"
-    if target.exists() and not force:
-        print(f"Remote Script already installed at {target}. Use --force to replace it.")
-        return
-
-    source = remote_script_source()
-    library = Path.home() / "Music/Ableton/User Library"
-    helpers = [(source / "MaxForLive" / name, path) for name, path in helper_paths(library)]
-    for path, _ in helpers:
-        if not path.is_file():
-            raise FileNotFoundError(f"Missing packaged Max helper {path.name}")
-
-    _copy_script(source, target)
-    print(f"Installed Remote Script to {target}")
-    if library.is_dir():
-        for path, destination in helpers:
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(path, destination)
-            print(f"Installed {destination}")
-    else:
-        print("Ableton User Library not found. Max helper auto-load may not work.")
-
-    if restart:
-        restart_live(Path(base))
-    else:
-        print("Save your work and restart Ableton Live to load the new script.")
+    _deploy(
+        remote_script_source(),
+        Path(base),
+        user_library=Path.home() / "Music/Ableton/User Library",
+        force=force,
+        restart=restart,
+        request_restart=restart_live,
+    )

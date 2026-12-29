@@ -41,7 +41,10 @@ def parse_args(args: list[str] | None = None) -> argparse.Namespace:
     server.add_argument("--pool-size", type=int, help="Override ABLETON_MCP_POOL_SIZE")
     server.add_argument("--pool-timeout", type=float, help="Override ABLETON_MCP_POOL_TIMEOUT")
 
-    install = commands.add_parser("install", help="Install the Ableton Live Remote Script")
+    # Neither replacement nor a Live restart should be selected by a partial flag.
+    install = commands.add_parser(
+        "install", help="Install the Ableton Live Remote Script", allow_abbrev=False
+    )
     install.add_argument("--ableton-path", help="Path to Live's MIDI Remote Scripts directory")
     install.add_argument("--force", action="store_true", help="Replace a previous installation")
     install.add_argument(
