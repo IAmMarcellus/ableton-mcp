@@ -1,10 +1,13 @@
 """Inspect an installed wheel outside the checkout. Never start the server or installer."""
 
-from importlib.metadata import distribution
+import asyncio
+import json
+from importlib.metadata import distribution, version
+from pathlib import Path
 
 from ableton_mcp.cli import app
 from ableton_mcp.cli.installer import helper_paths, remote_script_source
-from ableton_mcp.server.app import main
+from ableton_mcp.server.app import create_server, main
 from AbletonMCP_Remote_Script.dispatch import COMMANDS
 from MCP_Server import cli, server
 
@@ -17,4 +20,14 @@ source = remote_script_source()
 assert (source / "commands" / "__init__.py").is_file()
 for filename, _ in helper_paths(source):
     assert (source / "MaxForLive" / filename).is_file(), filename
-print(f"Verified {dist.version} wheel, legacy imports and Remote Script resources")
+# The wheel resolves a fresh dependency set. Confirm that FastMCP still
+# generates the same schemas without opening a stdio session.
+fixture = Path(__file__).resolve().parents[1] / "tests/fixtures/schemas_v1.json"
+schemas = json.loads(fixture.read_text(encoding="utf-8"))
+tools = asyncio.run(create_server().list_tools())
+assert [tool.name for tool in tools] == list(schemas)
+assert {tool.name: tool.inputSchema for tool in tools} == schemas
+print(
+    f"Verified {dist.version} wheel with mcp {version('mcp')}, {len(tools)} schemas, "
+    "legacy imports and Remote Script resources"
+)
