@@ -1,7 +1,9 @@
 """EQ Eight band edits and presets using one borrowed connection."""
 
 import json
+import math
 from collections.abc import Mapping
+from dataclasses import dataclass
 
 from ableton_mcp.domain.parameters.conversion import (
     ParameterConversionError,
@@ -13,8 +15,38 @@ from ableton_mcp.domain.parameters.eq_eight import FILTER_ALIASES
 from ableton_mcp.domain.parameters.models import MusicalValue, ParameterUnit
 from ableton_mcp.domain.parameters.presets import DEVICE_PRESETS, EQ_PRESETS
 from ableton_mcp.operations.context import Arguments, CommandClient, Operation
-from ableton_mcp.operations.device_io import describe, write_parameter
-from ableton_mcp.transport.protocol import RemoteError
+from ableton_mcp.operations.device_io import describe, parameter_payload, write_parameter
+from ableton_mcp.transport.protocol import InvalidResponse, encode_command
+
+
+@dataclass(frozen=True, slots=True)
+class _Edit:
+    parameter: str
+    value: float
+    description: str = ""
+
+
+def _apply(ableton: CommandClient, arguments: Arguments, edits: list[_Edit]) -> list[str]:
+    """Preflight the entire edit before writing. A rejected write stops the sequence."""
+    for edit in edits:
+        encode_command(
+            "set_device_parameter",
+            parameter_payload(arguments, edit.parameter, edit.value),
+        )
+
+    changes: list[str] = []
+    for edit in edits:
+        result = write_parameter(ableton, arguments, edit.parameter, edit.value)
+        value = result.get("value")
+        if (
+            result.get("status") == "error"
+            or result.get("parameter_name") != edit.parameter
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value)
+        ):
+            raise InvalidResponse(f"Missing confirmation for EQ parameter '{edit.parameter}'")
+        changes.append(edit.description or f"Set {edit.parameter} to {value}")
+    return changes
 
 
 def _check_device(ableton: CommandClient, arguments: Arguments) -> str | None:
@@ -33,14 +65,23 @@ def _display(label: str, value: MusicalValue) -> str:
     return str(value)
 
 
-def _write_band(
-    ableton: CommandClient,
-    arguments: Arguments,
+def _band_value(label: str, raw: object, *, musical: bool) -> MusicalValue:
+    if isinstance(raw, bool) or not isinstance(raw, (int, float, str)):
+        raise ParameterValidationError(f"Invalid {label} value")
+    if label == "type":
+        if isinstance(raw, float) and not float(raw).is_integer():
+            raise ParameterValidationError("Filter type index must be an integer")
+        if not musical:
+            return FILTER_ALIASES.get(str(raw).lower(), raw)
+    return raw
+
+
+def _band_edits(
     band: int,
     params: Mapping[str, object],
     *,
     musical: bool = False,
-) -> str:
+) -> list[_Edit]:
     # Session band indices start at zero, Live's parameter names at one.
     fields = (
         ("frequency", "Frequency", params.get("frequency")),
@@ -48,28 +89,20 @@ def _write_band(
         ("Q", "Resonance", params.get("q", None if musical else params.get("resonance"))),
         ("type", "Filter Type", params.get("filter_type", None if musical else params.get("type"))),
     )
-    changes: list[str] = []
+    edits: list[_Edit] = []
     for label, field, raw in fields:
         if raw is None:
             continue
         parameter = f"{band + 1} {field} A"
         try:
-            if not isinstance(raw, (int, float, str)):
-                raise ParameterValidationError(f"Invalid {label} value")
-            value = (
-                FILTER_ALIASES.get(str(raw).lower(), raw)
-                if label == "type" and not musical
-                else raw
-            )
+            value = _band_value(label, raw, musical=musical)
             normalized = musical_to_normalized("EQ Eight", parameter, value)
-            display = _display(label, raw)
         except (ParameterConversionError, ParameterValidationError) as exc:
             error_label = "filter type" if musical and label == "type" else label
-            changes.append(f"{error_label} error: {exc}")
-            continue
-        write_parameter(ableton, arguments, parameter, normalized)
-        changes.append(f"{label}: {display}")
-    return ", ".join(changes)
+            raise ParameterValidationError(f"{error_label} error: {exc}") from exc
+        display = _display(label, raw if isinstance(raw, str) else value)
+        edits.append(_Edit(parameter, normalized, f"{label}: {display}"))
+    return edits
 
 
 def _set_band(ableton: CommandClient, arguments: Arguments, *, musical: bool) -> str:
@@ -83,7 +116,8 @@ def _set_band(ableton: CommandClient, arguments: Arguments, *, musical: bool) ->
         return f"Error: band_index is required for {action} action"
     if not 0 <= band <= 7:
         return "Error: Band index must be between 0 and 7"
-    changes = _write_band(ableton, arguments, band, params, musical=musical)
+    edits = _band_edits(band, params, musical=musical)
+    changes = ", ".join(_apply(ableton, arguments, edits))
     if changes:
         suffix = " parameters" if musical else ""
         return f"Set EQ band {band + 1}{suffix}: {changes}"
@@ -100,33 +134,44 @@ def set_band_musical(ableton: CommandClient, arguments: Arguments) -> str:
     return _set_band(ableton, arguments, musical=True)
 
 
+def _mode_value(mode: object) -> float:
+    modes = {"stereo": 0, "l/r": 1, "m/s": 2}
+    if isinstance(mode, str) and mode.lower() in modes:
+        return modes[mode.lower()] / 2.0
+    if isinstance(mode, (int, float)) and not isinstance(mode, bool) and mode in (0, 1, 2):
+        return mode / 2.0
+    raise ParameterValidationError(f"Unknown mode '{mode}'. Available modes: {', '.join(modes)}")
+
+
+def _global_edits(params: Mapping[str, object]) -> list[_Edit]:
+    scale = params.get("scale")
+    mode = params.get("mode")
+    oversampling = params.get("oversampling")
+    edits: list[_Edit] = []
+    if scale is not None:
+        if (
+            isinstance(scale, bool)
+            or not isinstance(scale, (int, float))
+            or not math.isfinite(scale)
+        ):
+            raise ParameterValidationError("Scale must be a finite number")
+        normalized = max(0.0, min(1.0, (scale - 0.5) / 1.5))
+        edits.append(_Edit("Scale", normalized, f"scale: {scale}"))
+    if mode is not None:
+        edits.append(_Edit("Mode", _mode_value(mode), f"mode: {mode}"))
+    if oversampling is not None:
+        if oversampling not in (True, False):
+            raise ParameterValidationError("Oversampling must be a boolean or 0 or 1")
+        state = "on" if oversampling else "off"
+        edits.append(_Edit("Oversampling", 1.0 if oversampling else 0.0, f"oversampling: {state}"))
+    return edits
+
+
 def set_global(ableton: CommandClient, arguments: Arguments) -> str:
     error = _check_device(ableton, arguments)
     if error:
         return error
-    params = arguments["params"]
-    scale = params.get("scale")
-    mode = params.get("mode")
-    oversampling = params.get("oversampling")
-    changes: list[str] = []
-
-    if scale is not None:
-        normalized = max(0.0, min(1.0, (scale - 0.5) / 1.5))
-        write_parameter(ableton, arguments, "Scale", normalized)
-        changes.append(f"scale: {scale}")
-    if mode is not None:
-        modes = {"stereo": 0, "l/r": 1, "m/s": 2}
-        if isinstance(mode, str):
-            if mode.lower() not in modes:
-                return f"Error: Unknown mode '{mode}'. Available modes: {', '.join(modes)}"
-            index = modes[mode.lower()]
-        else:
-            index = mode
-        write_parameter(ableton, arguments, "Mode", index / 2.0)
-        changes.append(f"mode: {mode}")
-    if oversampling is not None:
-        write_parameter(ableton, arguments, "Oversampling", 1.0 if oversampling else 0.0)
-        changes.append(f"oversampling: {'on' if oversampling else 'off'}")
+    changes = _apply(ableton, arguments, _global_edits(arguments["params"]))
     if not changes:
         return "No parameters were provided to set"
     return f"Set EQ global parameters: {', '.join(changes)}"
@@ -143,10 +188,14 @@ def apply_preset(ableton: CommandClient, arguments: Arguments) -> str:
         return f"EQ preset '{name}' not found. Available presets: {', '.join(EQ_PRESETS)}"
     preset = EQ_PRESETS[name]
     changes: list[str] = []
+    edits: list[_Edit] = []
     for config in preset["bands"]:
         band = config["band"]
-        details = _write_band(ableton, arguments, band, config)
+        band_edits = _band_edits(band, config)
+        edits.extend(band_edits)
+        details = ", ".join(edit.description for edit in band_edits)
         changes.append(f"Band {band + 1}: {details or 'configured'}")
+    _apply(ableton, arguments, edits)
     return f"Applied EQ preset '{name}' ({preset['description']}) to bands: {', '.join(changes)}"
 
 
@@ -159,19 +208,8 @@ def apply_device_preset(ableton: CommandClient, arguments: Arguments) -> str:
         return "Error: preset_name is required for apply_device_preset action"
     if name not in DEVICE_PRESETS:
         return f"Device preset '{name}' not found. Available presets: {', '.join(DEVICE_PRESETS)}"
-    changes: list[str] = []
-    for setting in DEVICE_PRESETS[name]["parameters"]:
-        parameter = setting["name"]
-        try:
-            result = write_parameter(ableton, arguments, parameter, setting["value"])
-        except RemoteError as exc:
-            # A rejected parameter is recoverable. A lost acknowledgement is not.
-            changes.append(f"Error setting {setting}: {exc}")
-            continue
-        if "parameter_name" in result:
-            changes.append(f"Set {result['parameter_name']} to {result['value']}")
-        else:
-            changes.append(f"Failed to set {parameter}: {result.get('message', 'Unknown error')}")
+    edits = [_Edit(item["name"], item["value"]) for item in DEVICE_PRESETS[name]["parameters"]]
+    changes = _apply(ableton, arguments, edits)
     return f"Applied device preset '{name}': {'; '.join(changes)}"
 
 
