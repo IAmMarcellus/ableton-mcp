@@ -1,5 +1,7 @@
 import types
 
+import pytest
+
 from AbletonMCP_Remote_Script.drum_rack import DrumRackMixin
 from AbletonMCP_Remote_Script.track import TrackMixin
 
@@ -221,3 +223,15 @@ def test_drum_rack_update_reports_replaced_rack_side_effect_without_raising():
     assert operation["top_level_side_effect"] is True
     assert operation["cleanup_attempted"] is False
     assert [device.name for device in script._song.tracks[0].devices] == ["DS%20Kick"]
+
+
+@pytest.mark.parametrize("note", [True, False, -0.25, 36.5])
+def test_invalid_note_in_later_operation_cannot_clear_an_earlier_pad(note):
+    pad = FakePad(36, [FakeChain([FakeDevice()])])
+    script = FakeDrumRackScript(FakeDrumRack([pad]))
+    operations = [{"type": "clear", "note": 36}, {"type": "clear", "note": note}]
+
+    with pytest.raises(ValueError, match="integer"):
+        script._update_drum_rack_pads(0, 0, operations)
+
+    assert len(pad.chains) == 1
