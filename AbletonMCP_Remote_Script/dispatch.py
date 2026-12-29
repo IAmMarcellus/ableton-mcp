@@ -464,7 +464,9 @@ def process_command(surface: "AbletonMCP", command: Payload) -> Payload:
             result = run_on_main_thread(surface.schedule_message, execute, spec.timeout)
         else:
             result = execute()
+        if not isinstance(result, dict):
+            raise TypeError("Command did not return a result object")
         return {"status": "success", "result": result}
     except Exception as error:  # noqa: BLE001 - every host failure needs a wire response
-        surface.log_message("Error processing command " + name + ": " + str(error))
+        surface.log_message("Error processing command " + name + ": " + type(error).__name__)
         return {"status": "error", "message": str(error)}
