@@ -1,16 +1,30 @@
 """Session and Arrangement use the same MIDI ranges and different mute defaults."""
 
-import math
 from dataclasses import dataclass
 from typing import Any
+
+from ableton_mcp.domain.musical_time import Bars, bars_to_beats, parse_bars
+
+
+def midi_value(value: object, field: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 127:
+        raise ValueError(f"{field} must be between 0 and 127")
+    return value
+
+
+def pitch_range(start: object, span: object) -> tuple[int, int]:
+    pitch = midi_value(start, "from_pitch")
+    if isinstance(span, bool) or not isinstance(span, int) or not 1 <= span <= 128:
+        raise ValueError("pitch_span must be between 1 and 128")
+    return pitch, span
 
 
 @dataclass(frozen=True, slots=True)
 class Note:
     pitch: int
     velocity: int
-    start_bars: float
-    length_bars: float
+    start_bars: Bars
+    length_bars: Bars
     mute: bool | None
 
     @classmethod
@@ -22,25 +36,23 @@ class Note:
             raise ValueError(
                 f"Note {position} is missing required fields (pitch, start, length, velocity)"
             )
-        for key in ("pitch", "velocity"):
-            if (
-                not isinstance(value[key], int)
-                or isinstance(value[key], bool)
-                or not 0 <= value[key] <= 127
-            ):
-                raise ValueError(f"Note {position} {key} must be between 0 and 127")
-        start, length = float(value["start"]), float(value["length"])
-        if not math.isfinite(start):
-            raise ValueError(f"Note {position} start must be finite")
-        if not math.isfinite(length) or length <= 0:
-            raise ValueError(f"Note {position} length must be positive")
-        return cls(value["pitch"], value["velocity"], start, length, value.get("mute"))
+        pitch = midi_value(value["pitch"], f"Note {position} pitch")
+        velocity = midi_value(value["velocity"], f"Note {position} velocity")
+        mute = value.get("mute")
+        if mute is not None and not isinstance(mute, bool):
+            raise ValueError(f"Note {position} mute must be a boolean")
+        try:
+            start = parse_bars(value["start"])
+            length = parse_bars(value["length"], duration=True)
+        except (ValueError, OverflowError) as exc:
+            raise ValueError(f"Note {position}: {exc}") from exc
+        return cls(pitch, velocity, start, length, mute)
 
     def to_wire(self, meter: float, *, arrangement: bool) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "pitch": self.pitch,
-            "time": self.start_bars * meter,
-            "duration": self.length_bars * meter,
+            "time": bars_to_beats(self.start_bars, meter),
+            "duration": bars_to_beats(self.length_bars, meter, duration=True),
             "velocity": self.velocity,
         }
         if self.mute is not None or arrangement:

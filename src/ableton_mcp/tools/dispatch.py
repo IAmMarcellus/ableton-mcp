@@ -25,6 +25,7 @@ def _validate_indices(fields: Arguments) -> None:
         "parameter_index",
         "preset_index",
         "band_index",
+        "input_channel",
     ):
         if fields.get(key) is not None:
             lookup_index(fields[key], key)
@@ -35,9 +36,10 @@ def _validate_indices(fields: Arguments) -> None:
 
 
 def _arguments(tool: str, selector: str, arguments: Arguments) -> Arguments:
-    params = arguments.get("params") or {}
-    if not isinstance(params, dict):
+    supplied = arguments.get("params")
+    if supplied is not None and not isinstance(supplied, dict):
         raise ValueError("params must be an object")
+    params: Arguments = supplied if supplied is not None else {}
     _validate_indices(arguments)
     _validate_indices(params)
     if tool == "session_control" and selector == "jump_to_cue_point" and "index" in params:

@@ -2,6 +2,7 @@
 
 import json
 
+from ableton_mcp.domain.musical_time import bars_to_beats
 from ableton_mcp.operations.context import Arguments, CommandClient, Operation, session_meter
 
 
@@ -41,7 +42,7 @@ def set_playhead(ableton: CommandClient, arguments: Arguments) -> str:
         return "Error: time parameter (in bars) is required for set_playhead action"
     # Convert bars to beats
     beats_per_bar = session_meter(ableton)
-    time_beats = float(time_bars) * beats_per_bar
+    time_beats = bars_to_beats(time_bars, beats_per_bar)
 
     ableton.send_command("set_song_time", {"time": time_beats})
     return f"Set playhead to bar {time_bars}"
@@ -53,7 +54,7 @@ def jump_by(ableton: CommandClient, arguments: Arguments) -> str:
     if bars is None:
         return "Error: bars parameter is required for jump_by action"
     beats_per_bar = session_meter(ableton)
-    beats = float(bars) * beats_per_bar
+    beats = bars_to_beats(bars, beats_per_bar)
 
     result = ableton.send_command("jump_by", {"beats": beats})
     return json.dumps(result, indent=2)
@@ -87,7 +88,10 @@ def set_loop_range(ableton: CommandClient, arguments: Arguments) -> str:
 
     ableton.send_command(
         "set_loop_range",
-        {"start": float(start_bars) * beats_per_bar, "length": float(length_bars) * beats_per_bar},
+        {
+            "start": bars_to_beats(start_bars, beats_per_bar),
+            "length": bars_to_beats(length_bars, beats_per_bar, duration=True),
+        },
     )
     return f"Set loop range: start bar {start_bars}, length {length_bars} bars"
 

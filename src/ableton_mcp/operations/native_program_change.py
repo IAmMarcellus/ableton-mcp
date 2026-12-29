@@ -3,6 +3,7 @@
 import json
 from typing import Any
 
+from ableton_mcp.domain.musical_time import bars_to_beats
 from ableton_mcp.operations.context import Arguments, CommandClient, Operation, session_meter
 
 
@@ -29,10 +30,10 @@ def send(ableton: CommandClient, arguments: Arguments) -> str:
         return "Error: params.program is required for send"
 
     if "length" in payload and payload.get("length") is not None:
-        length_bars = float(payload.get("length"))
+        length_bars = payload["length"]
     else:
         length_bars = 1.0
-    payload["length"] = length_bars * session_meter(ableton)
+    payload["length"] = bars_to_beats(length_bars, session_meter(ableton), duration=True)
 
     result = ableton.send_command("send_native_program_change", payload, max_total_seconds=15.0)
     return json.dumps(result, indent=2)

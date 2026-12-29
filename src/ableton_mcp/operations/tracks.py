@@ -52,7 +52,7 @@ def set_pan(ableton: CommandClient, arguments: Arguments) -> str:
     pan = params.get("pan")
     if pan is None:
         return "Error: pan parameter is required for set_pan action"
-    if not -1.0 <= pan <= 1.0:
+    if isinstance(pan, bool) or not isinstance(pan, (int, float)) or not -1.0 <= pan <= 1.0:
         return "Error: pan must be between -1.0 and 1.0"
     ableton.send_command("set_track_pan", {"track_index": track_index, "pan": pan})
     return f"Set track {track_index} pan to {pan}"

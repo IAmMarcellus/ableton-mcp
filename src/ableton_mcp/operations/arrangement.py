@@ -2,6 +2,7 @@
 
 import json
 
+from ableton_mcp.domain.musical_time import bars_to_beats
 from ableton_mcp.operations.context import Arguments, CommandClient, Operation, session_meter
 from ableton_mcp.operations.notes import ACTIONS as ARRANGEMENT_ACTIONS
 
@@ -25,8 +26,8 @@ def create_midi_clip(ableton: CommandClient, arguments: Arguments) -> str:
     params = arguments["params"]
     start_bars = params.get("start_time", 0.0)
     length_bars = params.get("length", 4.0)
-    start_beats = float(start_bars) * beats_per_bar
-    length_beats = float(length_bars) * beats_per_bar
+    start_beats = bars_to_beats(start_bars, beats_per_bar)
+    length_beats = bars_to_beats(length_bars, beats_per_bar, duration=True)
 
     ableton.send_command(
         "create_arrangement_midi_clip",
@@ -43,7 +44,7 @@ def duplicate_to_arrangement(ableton: CommandClient, arguments: Arguments) -> st
     dest_bars = params.get("destination_time", 0.0)
     if clip_index is None:
         return "Error: clip_index parameter is required (session clip slot index)"
-    dest_beats = float(dest_bars) * beats_per_bar
+    dest_beats = bars_to_beats(dest_bars, beats_per_bar)
 
     result = ableton.send_command(
         "duplicate_clip_to_arrangement",

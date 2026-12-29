@@ -3,6 +3,7 @@
 import json
 from typing import Any
 
+from ableton_mcp.domain.musical_time import bars_to_beats
 from ableton_mcp.operations.context import Arguments, CommandClient, Operation, session_meter
 
 
@@ -38,7 +39,7 @@ def create(ableton: CommandClient, arguments: Arguments) -> str:
     clip_index = arguments["clip_index"]
     params = arguments["params"]
     length_bars = params.get("length", 4.0)  # Default to 4 bars
-    length_beats = float(length_bars) * session_meter(ableton)
+    length_beats = bars_to_beats(length_bars, session_meter(ableton), duration=True)
 
     ableton.send_command(
         "create_clip",
@@ -82,7 +83,7 @@ def set_length(ableton: CommandClient, arguments: Arguments) -> str:
     if length_bars is None:
         return "Error: length parameter is required for set_length action"
     # Convert bars -> beats using session time signature
-    length_beats = float(length_bars) * session_meter(ableton)
+    length_beats = bars_to_beats(length_bars, session_meter(ableton), duration=True)
 
     ableton.send_command(
         "set_clip_length",
@@ -146,7 +147,7 @@ def send_program_change(ableton: CommandClient, arguments: Arguments) -> str:
         {
             "track_index": track_index,
             "clip_index": clip_index,
-            "length": float(length_bars) * session_meter(ableton),
+            "length": bars_to_beats(length_bars, session_meter(ableton), duration=True),
         }
     )
     result = ableton.send_command("send_clip_program_change", payload)

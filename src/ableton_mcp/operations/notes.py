@@ -3,15 +3,17 @@
 import json
 from dataclasses import dataclass
 
-from ableton_mcp.domain.notes import Note, from_wire
+from ableton_mcp.domain.indices import ObjectIndex, lookup_index
+from ableton_mcp.domain.musical_time import bars_to_beats
+from ableton_mcp.domain.notes import Note, from_wire, pitch_range
 from ableton_mcp.operations.context import Arguments, CommandClient, Operation, session_meter
 from ableton_mcp.transport.protocol import encode_command
 
 
 @dataclass(frozen=True, slots=True)
 class Clip:
-    track: int
-    index: int
+    track: ObjectIndex
+    index: ObjectIndex
     arrangement: bool
 
     @classmethod
@@ -21,7 +23,11 @@ class Clip:
         index = source.get("clip_index")
         if index is None:
             raise ValueError("clip_index parameter is required")
-        return cls(arguments["track_index"], index, arrangement)
+        return cls(
+            lookup_index(arguments["track_index"], "track_index"),
+            lookup_index(index, "clip_index"),
+            arrangement,
+        )
 
     def address(self) -> dict[str, int]:
         return {"track_index": self.track, "clip_index": self.index}
@@ -102,20 +108,28 @@ def remove_notes(client: CommandClient, arguments: Arguments) -> str:
     clip = Clip.resolve(arguments)
     params = arguments["params"]
     start, length = params.get("from_time", 0.0), params.get("time_span", 1e9)
-    pitch, span = params.get("from_pitch", 0), params.get("pitch_span", 128)
+    pitch, span = pitch_range(params.get("from_pitch", 0), params.get("pitch_span", 128))
+    # Resolve the public range before the mutation. Numeric strings are supported.
+    start_beats = bars_to_beats(start, meter)
+    length_beats = bars_to_beats(length, meter, duration=True)
+    end = (
+        float(start) + float(length)
+        if isinstance(start, str) or isinstance(length, str)
+        else start + length
+    )
     client.send_command(
         clip.remove_command,
         {
             **clip.address(),
-            "from_time": float(start) * meter,
-            "time_span": float(length) * meter,
+            "from_time": start_beats,
+            "time_span": length_beats,
             "from_pitch": pitch,
             "pitch_span": span,
         },
     )
     if clip.arrangement:
         return f"Removed notes from {clip}"
-    return f"Removed notes from {clip} (time bars: {start}-{start + length}, pitch: {pitch}-{pitch + span})"
+    return f"Removed notes from {clip} (time bars: {start}-{end}, pitch: {pitch}-{pitch + span})"
 
 
 ACTIONS: dict[str, Operation] = {
