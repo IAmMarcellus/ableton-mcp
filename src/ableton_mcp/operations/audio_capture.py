@@ -1,6 +1,7 @@
-# Audio capture functionality for AbletonMCP
+"""Coordinate the existing audio helper and restore playback after a started capture."""
+
 import json
-import logging
+import math
 import os
 import tempfile
 import time
@@ -11,28 +12,17 @@ from typing import Any
 from ableton_mcp.operations.context import Arguments, CommandClient, Operation
 from ableton_mcp.transport.protocol import TransportError
 
-logger = logging.getLogger("AbletonMCPServer")
-
 DEFAULT_CAPTURE_DIR = os.path.join(tempfile.gettempdir(), "ableton-mcp-captures")
 
 
-def _safe_float(value: Any, default: float | None = None) -> float | None:
-    if value is None:
-        return default
+def _float_param(params: Arguments, name: str, default: float, minimum: float = 0.0) -> float:
+    raw = params.get(name)
     try:
-        return float(value)
-    except (TypeError, ValueError):
-        return default
-
-
-def _float_param(
-    params: dict[str, Any], name: str, default: float, minimum: float | None = None
-) -> float:
-    value = _safe_float(params.get(name), default)
-    if value is None:
-        value = default
-    if minimum is not None and value < minimum:
-        raise ValueError(f"{name} must be at least {minimum}")
+        value = default if raw is None else float(raw)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(f"{name} must be a number") from exc
+    if not math.isfinite(value) or value < minimum:
+        raise ValueError(f"{name} must be finite and at least {minimum}")
     return value
 
 
@@ -59,11 +49,11 @@ def _build_output_path(scope: str, params: dict[str, Any]) -> str:
 def _wait_for_stable_file(
     path: str, timeout_seconds: float, poll_interval: float = 0.25
 ) -> dict[str, Any]:
-    deadline = time.time() + max(timeout_seconds, 0.0)
+    deadline = time.monotonic() + max(timeout_seconds, 0.0)
     last_size = -1
     stable_seen = 0
 
-    while time.time() < deadline:
+    while time.monotonic() < deadline:
         if os.path.exists(path):
             size = os.path.getsize(path)
             if size > 44 and size == last_size:
@@ -87,7 +77,7 @@ def _wait_for_stable_file(
 def _wait_for_helper_ready(
     ableton: CommandClient, helper_port: int, timeout_seconds: float, poll_interval: float = 0.5
 ) -> dict[str, Any]:
-    deadline = time.time() + max(timeout_seconds, 0.0)
+    deadline = time.monotonic() + max(timeout_seconds, 0.0)
     last_status: dict[str, Any] = {}
 
     while True:
@@ -100,7 +90,7 @@ def _wait_for_helper_ready(
         if last_status.get("status") == "ok":
             return last_status
 
-        if time.time() >= deadline:
+        if time.monotonic() >= deadline:
             break
         time.sleep(poll_interval)
 
@@ -109,7 +99,11 @@ def _wait_for_helper_ready(
 
 
 def _start_params(scope: str, params: Arguments, capture_id: str, output_path: str) -> Arguments:
-    duration_beats = _safe_float(params.get("duration_beats"))
+    duration_beats = None
+    if params.get("duration_beats") is not None:
+        duration_beats = _float_param(params, "duration_beats", 0.0)
+        if duration_beats <= 0:
+            raise ValueError("duration_beats must be positive")
     max_duration_seconds = _float_param(params, "max_duration_seconds", 120.0, minimum=0.1)
     tail_seconds = _float_param(params, "tail_seconds", 0.25, minimum=0.0)
     record_scope = params.get("record_scope", "master")
@@ -140,45 +134,44 @@ def _start_params(scope: str, params: Arguments, capture_id: str, output_path: s
 
 def _capture(ableton: CommandClient, action: str, params: Arguments) -> str:
     scope = "master" if action == "capture_master" else "session_clip"
+    helper_ready_timeout = _float_param(params, "helper_ready_timeout_seconds", 20.0)
+    post_roll_seconds = _float_param(params, "post_roll_seconds", 0.1)
+    file_timeout = _float_param(params, "file_timeout_seconds", 5.0)
     output_path = _build_output_path(scope, params)
     capture_id = uuid.uuid4().hex
     start_params = _start_params(scope, params, capture_id, output_path)
     record_scope = start_params["record_scope"]
     tail_seconds = start_params["tail_seconds"]
     finish_result: dict[str, Any] = {}
-    prepare_result: dict[str, Any] = {}
-    helper_status: dict[str, Any] = {}
     warnings: list[str] = []
 
     prepare_result = ableton.send_command(
         "prepare_audio_capture", start_params, max_total_seconds=10.0
     )
 
-    helper_ready_timeout = _float_param(params, "helper_ready_timeout_seconds", 20.0, minimum=0.0)
     helper_status = _wait_for_helper_ready(
         ableton, start_params["helper_port"], helper_ready_timeout
     )
 
     start_result = ableton.send_command("start_audio_capture", start_params, max_total_seconds=20.0)
 
-    duration_seconds = float(start_result.get("duration_seconds", 0.0))
-    if duration_seconds <= 0:
-        raise ValueError("Ableton returned an invalid capture duration")
-
-    post_roll_seconds = _float_param(params, "post_roll_seconds", 0.1, minimum=0.0)
-    wait_before_finish = duration_seconds + tail_seconds + post_roll_seconds
-    time.sleep(wait_before_finish)
-
     try:
-        finish_result = ableton.send_command(
-            "finish_audio_capture",
-            {"capture_id": capture_id, "helper_port": start_params["helper_port"]},
-            max_total_seconds=10.0,
-        )
-    except (TransportError, OSError, ValueError) as exc:
-        warnings.append(f"finish_audio_capture failed: {exc}")
+        duration_seconds = float(start_result.get("duration_seconds", 0.0))
+        if not math.isfinite(duration_seconds) or duration_seconds <= 0:
+            raise ValueError("Ableton returned an invalid capture duration")
+        time.sleep(duration_seconds + tail_seconds + post_roll_seconds)
+    finally:
+        # The helper has acknowledged the start. Restore playback once even if
+        # its reply was malformed or our wait was interrupted.
+        try:
+            finish_result = ableton.send_command(
+                "finish_audio_capture",
+                {"capture_id": capture_id, "helper_port": start_params["helper_port"]},
+                max_total_seconds=10.0,
+            )
+        except (TransportError, OSError, ValueError) as exc:
+            warnings.append(f"finish_audio_capture failed: {exc}")
 
-    file_timeout = _float_param(params, "file_timeout_seconds", 5.0, minimum=0.0)
     file_state = _wait_for_stable_file(output_path, file_timeout)
 
     response: Arguments = {
