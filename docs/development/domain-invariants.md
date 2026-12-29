@@ -15,7 +15,7 @@ Validate every automation point before clearing a Session or Arrangement envelop
 - Lookups are zero-based and nonnegative. The first return track is at `len(song.tracks)`. Return creation reports an index local to `return_tracks`, so add the regular track count before looking it up. The internal track insertion sentinel `-1` means append.
 - Public program numbers use 1–128. Live stores zero-based values. Preserve the existing disable behavior and reserved clip prefix.
 - Volume and send levels use 0–1. Pan uses −1 to 1. Macros use 1–8. EQ band indices use 0–7.
-- `device_parameters.set` uses native values. Musical setters and EQ convert units to normalized values. Keep the device definitions and conversion policy in `domain/parameters/`.
+- `device_parameters.set` uses native values. Musical setters and EQ normalize continuous values. For quantized parameters, `domain/parameters/native.py` maps a musical choice to a whole host index using the reported labels and order. The fourth of eight choices has index 3 and normalized position 3/7. Keep these units distinct when reading values back.
 - Preserve `volume` and `value`, `q` and `resonance`, and `filter_type` and `type` for calls that already accept them.
 - Browser loads can change track selection. Resolve a concrete item URI, evict failed cache entries and keep both a node budget and a time budget for tree searches.
 

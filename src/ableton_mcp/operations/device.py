@@ -11,6 +11,7 @@ from ableton_mcp.domain.parameters.conversion import (
     suggest_musical_value,
 )
 from ableton_mcp.domain.parameters.discovery import categorize, device_type, matching, suggestions
+from ableton_mcp.domain.parameters.native import device_choices, native_value, normalized_value
 from ableton_mcp.domain.parameters.schemas import (
     get_device_schema,
     get_parameter_schema,
@@ -164,7 +165,9 @@ def set_musical(ableton: CommandClient, arguments: Arguments) -> str:
         return f"Parameter error: {exc}"
     schema = get_parameter_schema(device_name, name)
     display = format_musical_value(value, schema.unit) if schema else value
-    result = write_parameter(ableton, arguments, name, normalized)
+    choices = device_choices(info.get("parameters", [])).get(name, ())
+    native = native_value(normalized, choices, scale=schema.allowed_values if schema else None)
+    result = write_parameter(ableton, arguments, name, native)
     if "parameter_name" not in result:
         return f"Failed to set parameter: {result.get('message', 'Unknown error')}"
     return f"Set parameter '{result['parameter_name']}' of device '{result['device_name']}' to {display}"
@@ -196,9 +199,11 @@ def get_musical_values(ableton: CommandClient, arguments: Arguments) -> str:
     device_name = info.get("device_name", "Unknown")
     parameters: dict[str, dict[str, object]] = {}
     unsupported: list[dict[str, object]] = []
+    choices = device_choices(info.get("parameters", []))
     for parameter in info.get("parameters", []):
         name = parameter["name"]
-        normalized = parameter["value"]
+        items = choices.get(name, ())
+        normalized = normalized_value(parameter["value"], items)
         try:
             value = normalized_to_musical(device_name, name, normalized)
         except (ParameterConversionError, ParameterValidationError):
@@ -206,6 +211,8 @@ def get_musical_values(ableton: CommandClient, arguments: Arguments) -> str:
             continue
         schema = get_parameter_schema(device_name, name)
         if schema:
+            if items and schema.allowed_values:
+                value = items[int(parameter["value"])]
             parameters[name] = {
                 "musical_value": value,
                 "formatted_value": format_musical_value(value, schema.unit),
