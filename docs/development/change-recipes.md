@@ -5,7 +5,7 @@ Choose the smallest path that owns the behavior. Paths below the server package 
 ## Fix an existing action
 
 1. Locate its spec in `contracts/catalog.py` and its operation through `tools/bindings.py`.
-2. Add a failing case to `tests/contracts/test_operations.py` or a focused test for that operation. Assert the public result, exact wire arguments and command order.
+2. Add a failing case to `tests/contracts/test_operations.py` or a focused test for that operation. Call the registered adapter with a fake connection. Assert the public result, exact wire arguments and command order.
 3. Fix orchestration in `operations/` or pure calculations in `domain/`. Verify the fake reply matches the actual Remote Script handler. Use an in-memory integration test if the correction spans runtimes.
 4. Run `make test-contracts` and `make verify`. A behavioral fix normally leaves the v1 snapshots unchanged.
 

@@ -4,9 +4,11 @@
 
 Public clip and note positions use bars. Live measures quarter-note beats. Read the current meter through `operations.context.session_meter` and use `domain.musical_time.beats_per_bar`. A bar in 7/8 is 3.5 beats. Preserve explicitly named beat and second fields such as `duration_beats` and `tail_seconds`.
 
-A note requires `pitch` and `velocity` as integers from 0 to 127, a finite `start` and a positive finite `length`. `mute` is optional. `domain.notes.Note` maps `start` and `length` to `time` and `duration` on the wire.
+A note requires `pitch` and `velocity` as integers from 0 to 127, a finite `start` and a positive finite `length`. `mute` is an optional boolean. Use `domain.musical_time.bars_to_beats` to reject overflow after conversion. `domain.notes.Note` maps `start` and `length` to `time` and `duration` on the wire.
 
 Validate the entire replacement and its encoded size before clearing a clip. An explicit empty replacement clears the clip. An omitted list is an error. Clearing and adding remain separate edits. If the second command fails, inspect the clip before any further write.
+
+Validate every automation point before clearing a Session or Arrangement envelope. Both `time` and `value` must be finite numbers. A rejected batch must leave the existing envelope intact.
 
 ## Indices and values
 
@@ -19,6 +21,6 @@ Validate the entire replacement and its encoded size before clearing a clip. An 
 
 ## Wire contract
 
-Each request is one JSON object containing `type` and `params`. The encoded request, including keys and delimiters, must fit 4096 bytes. Use `encode_command` for preflight. There is no fixed safe count of notes or automation points.
+Each request is one JSON object containing `type` and `params`. The encoded request, including keys and delimiters, must fit 4096 bytes. Use `encode_command` for preflight. There is no fixed safe count of notes or automation points. Reject nonfinite command numbers and duplicate JSON fields, including nested fields. The client accumulates replies up to 128 MiB and rejects duplicate response fields.
 
 A successful reply has `status` of `success` and an object in `result`. An explicit empty object is valid. Errors carry `status` of `error` and a message. Missing status, truncated data and missing results are protocol failures. Public tools usually return error text beginning with `Error:`. Check structured status fields too, especially for audio capture.

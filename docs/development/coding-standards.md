@@ -2,17 +2,28 @@
 
 The executable rules live in [pyproject.toml](../../pyproject.toml), the [Remote Script Pyrefly settings](../../AbletonMCP_Remote_Script/pyrefly.toml) and [.editorconfig](../../.editorconfig).
 
-## Python
+## Format and structure
 
-- Use four spaces, double quotes, LF endings, a final newline and a 100-column formatting target. Ruff sorts imports and formats code. Run `make format` and review the diff.
-- Target Python 3.10 in the server. Use absolute imports. The installed Remote Script uses relative imports and conservative syntax for Live's embedded Python.
-- Use snake_case for functions and modules, PascalCase for classes and UPPER_CASE for constants. Include units in names such as `start_bars`, `duration_beats` and `timeout_seconds`.
-- Give each module one responsibility. Keep adapters thin. Extract a named helper when a function mixes parsing, I/O and calculation. Ruff limits McCabe complexity to 10.
-- Type inputs and returns. Use protocols for injected clients, typed dictionaries for public shapes and small immutable values for validated data. Narrow external JSON and dynamic Live objects at the boundary.
-- Run strict Pyrefly on both runtimes with `make typecheck`. Fix the type or narrow it. Explain the specific external constraint beside any targeted suppression.
+Use UTF-8, LF endings, a final newline, four spaces, double quotes and a 100-column formatting target. Run `make format` to sort imports and format code. Review the diff.
+
+| Measure | Target | Review |
+| --- | --- | --- |
+| Function length | Up to 40 lines | Above 80 lines, check for mixed responsibilities |
+| Module length | Up to 400 lines | Above 700 lines, look for separable domains |
+| Nesting | Up to three levels | Prefer guard clauses for invalid inputs |
+| Positional parameters | Up to three | Make similar-looking values keyword-only |
+| McCabe complexity | Hard maximum of 10 | Ruff rejects higher scores |
+
+Use snake_case for functions and modules, PascalCase for classes and UPPER_CASE for constants. Name units explicitly, for example `length_bars`, `length_beats`, `frequency_hz` and `gain_db`. Keep public signatures compatible. Give each module one responsibility and separate calculations from I/O.
+
+## Types and imports
+
+- Run `make typecheck`. Strict Pyrefly targets Python 3.10 for the server and compatibility packages, and 3.11 for Live's embedded interpreter.
+- Use absolute imports in the server. The independently installed Remote Script uses relative imports. [Host stubs](../../typings/) are development-only. Keep references to stub-only modules inside `TYPE_CHECKING` blocks.
+- Annotate inputs and returns. Use protocols for injected clients, typed dictionaries for public shapes and immutable values for validated data. Narrow dynamic inputs at the decoding or host boundary. Explain any targeted suppression.
 
 ## Failures and side effects
 
-Use specific exceptions internally. Convert errors to the existing public result format at the adapter boundary. Keep stdout exclusively for stdio protocol traffic during a server session. Do not log entire requests, responses or captures.
+Catch specific exceptions. Preserve the original cause with `raise ... from exc` when translating errors. Reserve broad catches for isolation boundaries. Keep stdout exclusively for stdio traffic during a server session. Omit request bodies, replies and captures from logs.
 
-Keep a connection checked out for the entire operation. Validate destructive inputs before editing, bound waits with monotonic deadlines, and release resources on failures. Preserve uncertainty after a lost reply. Add tests for failure paths as well as successful calls.
+Keep a connection checked out for the whole operation. Validate inputs before editing, use monotonic deadlines and release resources on failure. A lost response leaves the outcome uncertain. Test failure paths as well as successful calls.
