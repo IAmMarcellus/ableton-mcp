@@ -142,7 +142,7 @@ def test_native_program_change_uses_first_empty_slot_and_names_reserved_clip():
             "bank": 1,
             "program": 8,
             "length": 2.0,
-            "reserved_name_prefix": "[Buddy PC]",
+            "reserved_name_prefix": "[Custom PC]",
             "name": "Serum 2 - ARP Aardvark",
         }
     )
@@ -153,13 +153,13 @@ def test_native_program_change_uses_first_empty_slot_and_names_reserved_clip():
     assert result["reused_reserved_clip"] is False
     assert result["fired"] is True
     assert empty_slot.fired is True
-    assert empty_slot.clip.name == "[Buddy PC] Serum 2 - ARP Aardvark"
+    assert empty_slot.clip.name == "[Custom PC] Serum 2 - ARP Aardvark"
     assert empty_slot.clip.bank_select_coarse == 0
     assert empty_slot.clip.program_change == 7
 
 
 def test_native_program_change_reuses_existing_reserved_clip():
-    reserved_clip = FakeClip(name="[Buddy PC] Serum 2 - Old")
+    reserved_clip = FakeClip(name="[Custom PC] Serum 2 - Old")
     reserved_slot = FakeClipSlot(reserved_clip)
     empty_slot = FakeClipSlot()
     script = FakeScript([reserved_slot, empty_slot])
@@ -168,7 +168,7 @@ def test_native_program_change_reuses_existing_reserved_clip():
         {
             "track_index": 0,
             "program": 12,
-            "reserved_name_prefix": "[Buddy PC]",
+            "reserved_name_prefix": "[Custom PC]",
             "name": "Serum 2 - New",
         }
     )
@@ -177,7 +177,7 @@ def test_native_program_change_reuses_existing_reserved_clip():
     assert result["created_clip"] is False
     assert result["reused_reserved_clip"] is True
     assert reserved_slot.fired is True
-    assert reserved_clip.name == "[Buddy PC] Serum 2 - New"
+    assert reserved_clip.name == "[Custom PC] Serum 2 - New"
     assert reserved_clip.program_change == 11
 
 
@@ -191,7 +191,7 @@ def test_native_program_change_refuses_to_overwrite_non_reserved_requested_slot(
                 "track_index": 0,
                 "clip_index": 0,
                 "program": 1,
-                "reserved_name_prefix": "[Buddy PC]",
+                "reserved_name_prefix": "[Custom PC]",
             }
         )
 
@@ -204,7 +204,7 @@ def test_native_program_change_creates_scene_when_no_empty_slot_exists():
         {
             "track_index": 0,
             "program": 4,
-            "reserved_name_prefix": "[Buddy PC]",
+            "reserved_name_prefix": "[Custom PC]",
         }
     )
 
@@ -220,11 +220,11 @@ def test_native_program_change_creates_scene_when_no_empty_slot_exists():
 def test_native_program_change_status_reports_reserved_and_empty_slots():
     slots = [
         FakeClipSlot(FakeClip(name="User Clip")),
-        FakeClipSlot(FakeClip(name="[Buddy PC] Serum")),
+        FakeClipSlot(FakeClip(name="[Custom PC] Serum")),
         FakeClipSlot(),
     ]
     result = FakeScript(slots)._native_program_change_status(
-        {"track_index": 0, "reserved_name_prefix": "[Buddy PC]"}
+        {"track_index": 0, "reserved_name_prefix": "[Custom PC]"}
     )
 
     assert result["status"] == "ok"

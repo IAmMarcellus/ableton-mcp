@@ -37,7 +37,7 @@ def test_native_program_change_send_converts_length_to_beats(monkeypatch):
             "program": 8,
             "bank": 1,
             "length": 2.0,
-            "reserved_name_prefix": "[Buddy PC]",
+            "reserved_name_prefix": "[Custom PC]",
         },
     )
 
@@ -52,7 +52,7 @@ def test_native_program_change_send_converts_length_to_beats(monkeypatch):
                 "program": 8,
                 "bank": 1,
                 "length": 6.0,
-                "reserved_name_prefix": "[Buddy PC]",
+                "reserved_name_prefix": "[Custom PC]",
             },
             15.0,
         ),
@@ -67,7 +67,7 @@ def test_native_program_change_status_uses_status_command(monkeypatch):
         None,
         "status",
         track_index=4,
-        params={"reserved_name_prefix": "[Buddy PC]"},
+        params={"reserved_name_prefix": "[Custom PC]"},
     )
 
     payload = json.loads(result)
@@ -75,7 +75,7 @@ def test_native_program_change_status_uses_status_command(monkeypatch):
     assert ableton.calls == [
         (
             "native_program_change_status",
-            {"track_index": 4, "reserved_name_prefix": "[Buddy PC]"},
+            {"track_index": 4, "reserved_name_prefix": "[Custom PC]"},
             10.0,
         )
     ]

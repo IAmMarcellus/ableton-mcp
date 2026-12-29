@@ -26,7 +26,14 @@ fixture = Path(__file__).resolve().parents[1] / "tests/fixtures/schemas_v1.json"
 schemas = json.loads(fixture.read_text(encoding="utf-8"))
 tools = asyncio.run(create_server().list_tools())
 assert [tool.name for tool in tools] == list(schemas)
-assert {tool.name: tool.inputSchema for tool in tools} == schemas
+for tool in tools:
+    # Some Pydantic releases spell out the JSON Schema default for dict[str, Any].
+    # Accept that spelling only for the unrestricted object branch of params.
+    params = tool.inputSchema["properties"].get("params", {})
+    for branch in params.get("anyOf", []):
+        if branch == {"type": "object", "additionalProperties": True}:
+            del branch["additionalProperties"]
+    assert tool.inputSchema == schemas[tool.name], tool.name
 print(
     f"Verified {dist.version} wheel with mcp {version('mcp')}, {len(tools)} schemas, "
     "legacy imports and Remote Script resources"

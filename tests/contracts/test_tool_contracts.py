@@ -1,6 +1,6 @@
 from MCP_Server.server.tool_contracts import TOOL_CONTRACTS, tool_contract_catalog
 
-ALLOWED_BUDDY_TOOLS = {
+LEGACY_CLIENT_TOOLS = {
     "session_control",
     "track_management",
     "track_creation",
@@ -22,10 +22,10 @@ ALLOWED_BUDDY_TOOLS = {
 }
 
 
-def test_contract_catalog_covers_buddy_tools():
+def test_contract_catalog_covers_legacy_client_tools():
     names = {tool["name"] for tool in TOOL_CONTRACTS}
 
-    assert ALLOWED_BUDDY_TOOLS <= names
+    assert LEGACY_CLIENT_TOOLS <= names
     assert tool_contract_catalog()["schema_version"] == 1
 
 
