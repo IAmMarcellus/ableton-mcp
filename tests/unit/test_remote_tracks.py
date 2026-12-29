@@ -11,14 +11,10 @@ import pytest
 
 from AbletonMCP_Remote_Script.dispatch import process_command
 from AbletonMCP_Remote_Script.track import TrackMixin
+from tests.helpers.live import run_scheduled
 
 if TYPE_CHECKING:
     from AbletonMCP_Remote_Script.control_surface import AbletonMCP
-
-
-def _run_scheduled(delay: int, task: Callable[[], None]) -> None:
-    assert delay == 0
-    task()
 
 
 def _track() -> SimpleNamespace:
@@ -37,7 +33,7 @@ def _track() -> SimpleNamespace:
 class Surface(TrackMixin):
     def __init__(self) -> None:
         self._song = SimpleNamespace(tracks=[_track()], return_tracks=[_track()])
-        self.schedule_message = Mock(side_effect=_run_scheduled)
+        self.schedule_message = Mock(side_effect=run_scheduled)
         self.log_message = Mock()
 
     def send(self, command: str, track_index: int = 0, **params: object) -> dict[str, Any]:
@@ -59,7 +55,7 @@ def test_reading_clip_program_change_schedules_the_detail_view_selection() -> No
 
     def schedule(delay: int, task: Callable[[], None]) -> None:
         selections.append(vars(view).copy())
-        _run_scheduled(delay, task)
+        run_scheduled(delay, task)
         selections.append(vars(view).copy())
 
     surface.schedule_message.side_effect = schedule
@@ -132,3 +128,29 @@ def test_unsupported_controls_are_rejected() -> None:
     assert track.mixer_device.panning.value == 0
     assert surface.send("disarm_track", 1)["status"] == "error"
     assert surface._song.return_tracks[0].arm
+
+
+@pytest.mark.parametrize("index", [-1, False, -0.5])
+def test_invalid_input_channel_cannot_change_routing(index):
+    surface = Surface()
+    track = surface._song.tracks[0]
+    original = SimpleNamespace(display_name="No Input")
+    track.input_routing_type = original
+    track.available_input_routing_types = [SimpleNamespace(display_name="Ext. In")]
+    track.input_routing_channel = original
+    track.available_input_routing_channels = [SimpleNamespace(display_name="1")]
+    result = surface.send("set_track_input_routing", input_type="Ext. In", input_channel=index)
+    assert result["status"] == "error"
+    assert track.input_routing_type is original
+    assert track.input_routing_channel is original
+
+
+@pytest.mark.parametrize("kind", ["midi", "audio"])
+@pytest.mark.parametrize("index", [-2, False, 2])
+def test_creation_reserves_negative_one_as_the_only_append_sentinel(kind, index):
+    surface = Surface()
+    command = f"create_{kind}_track"
+    create = Mock()
+    setattr(surface._song, command, create)
+    assert surface.send(command, index=index)["status"] == "error"
+    create.assert_not_called()

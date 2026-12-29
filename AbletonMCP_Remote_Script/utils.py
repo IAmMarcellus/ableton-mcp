@@ -55,6 +55,14 @@ def linear_to_db(value: float) -> float:
         return 6 * (value - 0.85) / 0.15
 
 
+def validate_index(value: int, field: str, *, allow_append: bool = False) -> None:
+    """Reject invalid host indices before Python can treat them as list offsets."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(f"{field} must be an integer")
+    if value < (-1 if allow_append else 0):
+        raise IndexError(f"{field} out of range")
+
+
 def get_track_by_index(song: LiveObject, track_index: int) -> LiveObject:
     """Get a track by its index, handling both regular and return tracks
 
@@ -65,10 +73,7 @@ def get_track_by_index(song: LiveObject, track_index: int) -> LiveObject:
     Returns:
         Track object
     """
-    if isinstance(track_index, bool) or not isinstance(track_index, int):
-        raise TypeError("Track index must be an integer")
-    if track_index < 0:
-        raise IndexError("Track index out of range")
+    validate_index(track_index, "Track index")
     # Regular tracks come first, then return tracks
     if track_index < len(song.tracks):
         return song.tracks[track_index]

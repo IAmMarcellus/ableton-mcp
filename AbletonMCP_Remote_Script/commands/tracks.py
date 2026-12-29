@@ -4,7 +4,7 @@ import traceback
 from typing import TYPE_CHECKING
 
 from ..host import DeviceClient, LiveObject, Payload
-from ..utils import get_track_by_index, linear_to_db
+from ..utils import get_track_by_index, linear_to_db, validate_index
 
 
 class TracksMixin(DeviceClient):
@@ -82,10 +82,15 @@ class TracksMixin(DeviceClient):
             self.log_message(traceback.format_exc())
             raise
 
+    def _validate_insertion_index(self, index: int) -> None:
+        validate_index(index, "Track insertion index", allow_append=True)
+        if index > len(self._song.tracks):
+            raise IndexError("Track insertion index out of range")
+
     def _create_midi_track(self, index: int) -> Payload:
         """Create a new MIDI track at the specified index"""
         try:
-            # Create the track
+            self._validate_insertion_index(index)
             self._song.create_midi_track(index)
 
             # Get the new track
@@ -101,7 +106,7 @@ class TracksMixin(DeviceClient):
     def _create_audio_track(self, index: int) -> Payload:
         """Create a new audio track at the specified index"""
         try:
-            # Create the track
+            self._validate_insertion_index(index)
             self._song.create_audio_track(index)
 
             # Get the new track
@@ -186,7 +191,7 @@ class TracksMixin(DeviceClient):
             # Check if this is a return track (return tracks can't be armed)
             is_return_track = track_index >= len(self._song.tracks)
             if is_return_track:
-                raise Exception("Cannot arm return tracks for recording")
+                raise ValueError("Cannot arm return tracks for recording")
 
             if not hasattr(track, "arm") or not getattr(track, "can_be_armed", True):
                 raise ValueError("Track does not support arming")

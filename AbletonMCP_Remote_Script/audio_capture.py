@@ -8,7 +8,7 @@ import traceback
 from typing import Dict, Iterator, List, Optional, Tuple, Union
 
 from .host import LIVE_API_ERRORS, LiveHost, LiveObject, Payload
-from .utils import get_track_by_index
+from .utils import get_track_by_index, validate_index
 
 HELPER_DEVICE_NAME = "AbletonMCP Audio Capture"
 HELPER_DEVICE_FILE_STEM = "AbletonMCP_AudioCapture"
@@ -238,12 +238,7 @@ class AudioCaptureMixin(LiveHost):
             return float(duration_beats)
 
         if scope == "session_clip":
-            if clip_index < 0 or clip_index >= len(track.clip_slots):
-                raise IndexError("Clip index out of range")
-            slot = track.clip_slots[clip_index]
-            if not slot.has_clip:
-                raise RuntimeError("No clip found at the requested track/clip slot")
-            return float(slot.clip.length)
+            return float(track.clip_slots[clip_index].clip.length)
 
         if getattr(self._song, "loop", False) and float(self._song.loop_length) > 0:
             return float(self._song.loop_length)
@@ -272,9 +267,16 @@ class AudioCaptureMixin(LiveHost):
                 "clip_index": None,
             }
 
-        track_index = int(params.get("track_index", 0))
-        clip_index = int(params.get("clip_index", 0))
+        # Validate the slot before loading or starting a helper, even when an
+        # explicit duration means we never need to read the clip length.
+        track_index = params.get("track_index", 0)
+        clip_index = params.get("clip_index", 0)
         trigger_track = get_track_by_index(self._song, track_index)
+        validate_index(clip_index, "Clip index")
+        if clip_index >= len(trigger_track.clip_slots):
+            raise IndexError("Clip index out of range")
+        if not trigger_track.clip_slots[clip_index].has_clip:
+            raise RuntimeError("No clip found at the requested track/clip slot")
         capture_track = self._song.master_track if record_scope == "master" else trigger_track
         return {
             "scope": scope,

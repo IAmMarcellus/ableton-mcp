@@ -4,7 +4,7 @@ import traceback
 from typing import Optional
 
 from ..host import LiveHost, Payload
-from ..utils import get_track_by_index
+from ..utils import get_track_by_index, validate_index
 
 
 class RoutingMixin(LiveHost):
@@ -107,6 +107,9 @@ class RoutingMixin(LiveHost):
             # Return tracks don't have input routing
             if track_index >= len(self._song.tracks):
                 raise ValueError("Return tracks don't have input routing")
+
+            if input_channel is not None:
+                validate_index(input_channel, "Input channel")
 
             # Get available input routing types
             available_types = list(track.available_input_routing_types)
