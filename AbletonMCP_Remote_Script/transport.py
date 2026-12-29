@@ -1,16 +1,32 @@
 """Bounded, sequential JSON request/response transport for the Live socket."""
 
 import json
+import math
 import socket
 import threading
 import time
-from typing import Callable, Optional
+from typing import Callable, List, Optional, Tuple
 
 from .host import Payload
 
 MAX_REQUEST_BYTES = 4096
 REQUEST_TIMEOUT = 5.0
 IDLE_POLL_SECONDS = 1.0
+
+
+def _finite_number(raw: str) -> float:
+    value = float(raw)
+    if not math.isfinite(value):
+        raise ValueError("Command numbers must be finite")
+    return value
+
+
+def _request_object(pairs: List[Tuple[str, object]]) -> Payload:
+    # Conflicting type or index fields must never select an edit by key order.
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("Duplicate field in command")
+    return result
 
 
 def _parse_request(data: bytearray) -> Optional[Payload]:
@@ -21,7 +37,12 @@ def _parse_request(data: bytearray) -> Optional[Payload]:
     if not data.rstrip().endswith(b"}"):
         return None
     try:
-        obj = json.loads(data.decode("utf-8"))
+        obj = json.loads(
+            data.decode("utf-8"),
+            object_pairs_hook=_request_object,
+            parse_constant=_finite_number,
+            parse_float=_finite_number,
+        )
     except json.JSONDecodeError:
         return None
     if not isinstance(obj, dict):
@@ -76,7 +97,7 @@ def handle_client(
         while not shutdown.is_set():
             try:
                 request = read_request(client, shutdown)
-                if request is None:
+                if request is None or shutdown.is_set():
                     break
                 _send(client, dispatch(request))
             except (ValueError, TypeError, RecursionError, OverflowError) as error:

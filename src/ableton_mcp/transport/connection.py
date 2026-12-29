@@ -23,6 +23,10 @@ from ableton_mcp.transport.protocol import (
 logger = logging.getLogger(__name__)
 is_wsl = running_in_wsl()
 
+# Large browser listings and song snapshots may be much bigger than requests.
+# Bound memory as well as elapsed time when an unframed reply never completes.
+MAX_RESPONSE_BYTES = 128 * 1024 * 1024
+
 # Preserve existing wait times. Thread scheduling is a separate Remote Script concern.
 _SETTLE_COMMANDS = frozenset(
     {
@@ -85,9 +89,9 @@ def _send(sock: socket.socket, payload: bytes) -> None:
         offset += written
 
 
-def _complete_json(data: bytearray) -> bool:
+def _complete_json(data: bytearray, chunk: bytes) -> bool:
     # An object may be split inside a UTF-8 codepoint, token or nested value.
-    if not data.rstrip().endswith(b"}") and data.lstrip().startswith(b"{"):
+    if not chunk.rstrip().endswith(b"}") and data.startswith(b"{"):
         return False
     try:
         json.loads(data.decode("utf-8"))
@@ -137,14 +141,18 @@ class AbletonConnection:
                 if remaining <= 0 or not select.select([sock], (), (), remaining)[0]:
                     raise TimeoutError("Exceeded maximum receive time")
                 sock.settimeout(remaining)
-                chunk = sock.recv(buffer_size)
+                chunk = sock.recv(min(buffer_size, MAX_RESPONSE_BYTES - len(data)))
                 if not chunk:
                     if data:
                         raise InvalidResponse("Incomplete JSON response received")
                     raise ConnectionResetError("Connection closed before receiving any data")
                 data.extend(chunk)
-                if _complete_json(data):
+                if _complete_json(data, chunk):
                     return bytes(data)
+                if len(data) >= MAX_RESPONSE_BYTES:
+                    raise InvalidResponse(
+                        f"Ableton response incomplete at the {MAX_RESPONSE_BYTES}-byte limit"
+                    )
         finally:
             with suppress(OSError):
                 sock.settimeout(original_timeout)

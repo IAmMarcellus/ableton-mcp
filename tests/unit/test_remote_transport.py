@@ -85,3 +85,40 @@ def test_partial_request_deadline_does_not_reset_after_fragment(
     dispatch.assert_not_called()
     assert _response(client)["status"] == "error"
     assert client.recv.call_count == 2
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        b'{"type":"get_track_info","type":"mute_track","params":{"track_index":1}}',
+        b'{"type":"mute_track","params":{"track_index":1,"track_index":2}}',
+    ],
+)
+def test_duplicate_request_keys_cannot_dispatch_an_ambiguous_edit(payload):
+    client, dispatch = _exchange(payload)
+    dispatch.assert_not_called()
+    response = _response(client)
+    assert response["status"] == "error"
+    assert "Duplicate" in response["message"]
+
+
+@pytest.mark.parametrize("value", [b"NaN", b"Infinity", b"-Infinity", b"1e999"])
+def test_nonfinite_edits_are_rejected_before_dispatch(value):
+    client, dispatch = _exchange(b'{"type":"set_tempo","params":{"tempo":' + value + b"}}")
+    dispatch.assert_not_called()
+    assert _response(client)["status"] == "error"
+
+
+def test_shutdown_during_receive_prevents_late_dispatch():
+    shutdown = threading.Event()
+
+    def read_and_shutdown(size):
+        shutdown.set()
+        return b'{"type":"start_playback"}'
+
+    client = Mock(spec=socket.socket)
+    client.recv.side_effect = read_and_shutdown
+    dispatch = Mock(return_value={"status": "success", "result": {}})
+    transport.handle_client(client, shutdown, dispatch, Mock())
+    dispatch.assert_not_called()
+    client.close.assert_called_once()

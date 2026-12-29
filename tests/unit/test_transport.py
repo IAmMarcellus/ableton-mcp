@@ -138,3 +138,53 @@ def test_pool_survives_a_stale_connection_and_releases_a_failed_lease(
         assert pool.get_pool_status()["available_connections"] == 1
         with pool.get_connection(timeout=0) as next_conn:
             assert next_conn.sock is not None
+
+
+def test_response_size_is_bounded_before_decode_and_closes_connection(monkeypatch):
+    from ableton_mcp.transport import connection
+
+    payload = b'{"status":"success","result":{"name":"long"}}'
+    monkeypatch.setattr(connection, "MAX_RESPONSE_BYTES", len(payload) - 1)
+    near, far = socket.socketpair()
+    with near, far:
+        far.sendall(payload)
+        conn = AbletonConnection(near)
+        with pytest.raises(InvalidResponse, match="byte limit"):
+            conn.send_command("get_session_info")
+        assert conn.sock is None
+
+
+def test_fragmented_response_can_fill_the_entire_limit(monkeypatch):
+    from ableton_mcp.transport import connection
+
+    payload = b'{"status":"success","result":{"name":"large"}}'
+    monkeypatch.setattr(connection, "MAX_RESPONSE_BYTES", len(payload))
+    near, far = socket.socketpair()
+    with near, far:
+        far.sendall(payload)
+        body = AbletonConnection().receive_full_response(near, buffer_size=3)
+        assert decode_response(body) == {"name": "large"}
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        b'{"status":"error","status":"success","result":{}}',
+        b'{"status":"success","result":null,"result":{}}',
+        b'{"status":"success","result":{"value":1,"value":2}}',
+    ],
+)
+def test_duplicate_response_keys_are_ambiguous(payload):
+    with pytest.raises(InvalidResponse, match="Duplicate"):
+        decode_response(payload)
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_preflight_rejects_nonfinite_edit_values(value):
+    with pytest.raises(ValueError, match="JSON"):
+        encode_command("set_tempo", {"tempo": value})
+
+
+def test_silent_track_legacy_db_readback_remains_supported():
+    reply = b'{"status":"success","result":{"volume_db":-Infinity}}'
+    assert decode_response(reply) == {"volume_db": float("-inf")}
