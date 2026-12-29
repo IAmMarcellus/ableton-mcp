@@ -1,18 +1,21 @@
-"""Exercise the complete v1 catalog through the dispatcher without connecting to Live."""
+"""Exercise the complete v1 catalog through the registered adapters without connecting to Live."""
 
 import json
 import math
 from copy import deepcopy
+from importlib import import_module
 from pathlib import Path
 from typing import Any, NamedTuple
 
 import pytest
 
 from ableton_mcp.operations import audio_capture
+from ableton_mcp.server.registration import TOOLS
 from ableton_mcp.tools.dispatch import invoke
 from ableton_mcp.transport.protocol import ConnectionLost
 from tests.helpers.operations import WIRE_NOTE, Command, FakeClient
 
+ADAPTERS = {adapter.__name__: adapter for adapter in TOOLS}
 TRACK = {"track_index": 2}
 CLIP = {**TRACK, "clip_index": 1}
 DEVICE = {**TRACK, "device_index": 3}
@@ -513,6 +516,18 @@ CAPTURES = {"capture_master": {}, "capture_session_clip": {**CLIP, "record_scope
 UNSUPPORTED = ("get_status", "get_recording_length")
 
 
+def call_adapter(
+    monkeypatch: pytest.MonkeyPatch, client: FakeClient, tool: str, selector: str, arguments: dict
+) -> str:
+    """Keep production argument binding and replace only the socket checkout."""
+    adapter = ADAPTERS[tool]
+    monkeypatch.setattr(
+        import_module(adapter.__module__), "get_ableton_connection", client.connection
+    )
+    key = "track_type" if tool == "track_creation" else "action"
+    return adapter(ctx=None, **{key: selector}, **deepcopy(arguments))
+
+
 def test_examples_cover_every_v1_selector() -> None:
     catalog = json.loads((Path(__file__).parents[1] / "fixtures" / "catalog_v1.json").read_text())
     expected = {
@@ -534,7 +549,9 @@ def test_examples_cover_every_v1_selector() -> None:
         for selector, case in examples.items()
     ],
 )
-def test_operations(tool: str, selector: str, case: Example) -> None:
+def test_operations(
+    monkeypatch: pytest.MonkeyPatch, tool: str, selector: str, case: Example
+) -> None:
     client = FakeClient()
     if tool == "device_effects":
         client.replies["get_device_parameters"] = {
@@ -543,7 +560,7 @@ def test_operations(tool: str, selector: str, case: Example) -> None:
                 {"name": name} for name in ("Feedback", "Dry/Wet", "Delay Time", "Cutoff")
             ],
         }
-    result = invoke(tool, selector, deepcopy(case.arguments), client.connection)
+    result = call_adapter(monkeypatch, client, tool, selector, case.arguments)
     assert not client.borrowed
     assert client.calls == list(case.commands)
     if case.commands:
@@ -559,9 +576,11 @@ def test_operations(tool: str, selector: str, case: Example) -> None:
 
 
 @pytest.mark.parametrize("selector", UNSUPPORTED)
-def test_unsupported_recording_queries_send_no_command(selector: str) -> None:
+def test_unsupported_recording_queries_send_no_command(
+    monkeypatch: pytest.MonkeyPatch, selector: str
+) -> None:
     client = FakeClient()
-    result = invoke("recording_control", selector, {}, client.connection)
+    result = call_adapter(monkeypatch, client, "recording_control", selector, {})
     assert result.startswith("Error: ") and "unsupported" in result.lower()
     assert client.borrow_count == 0
     assert client.calls == []
@@ -581,7 +600,9 @@ def test_capture_lifecycle(selector: str, monkeypatch: pytest.MonkeyPatch, tmp_p
 
     monkeypatch.setattr(audio_capture, "_wait_for_stable_file", file_state)
     monkeypatch.setattr(audio_capture.time, "sleep", sleeps.append)
-    result = json.loads(invoke("audio_capture", selector, {"params": params}, client.connection))
+    result = json.loads(
+        call_adapter(monkeypatch, client, "audio_capture", selector, {"params": params})
+    )
     assert result["status"] == "ok", result
     assert result["path"] == path
     assert result["size_bytes"] == 4096

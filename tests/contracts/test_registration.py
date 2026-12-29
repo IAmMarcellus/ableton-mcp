@@ -62,3 +62,41 @@ def test_legacy_tool_constants_are_still_importable():
     assert browser.PLAYABLE_DEVICE_TYPES and browser.PLAYABLE_CLASS_NAMES
     assert browser.PLAYABLE_NAME_PARTS
     assert rack.DEFAULT_DRUM_RACK_URI == "query:Drums#Drum%20Rack"
+
+
+def test_caller_cannot_mutate_the_authoritative_catalog():
+    original = json.loads((FIXTURES / "catalog_v1.json").read_text())
+    snapshot = tool_contract_catalog()
+    actions = snapshot["tools"][0]["actions"]
+    assert actions is not TOOL_CONTRACTS[0]["actions"]
+    actions.clear()
+    assert tool_contract_catalog() == original
+
+
+def test_duplicate_action_definitions_are_rejected():
+    from copy import deepcopy
+
+    import pytest
+
+    from ableton_mcp.tools.bindings import _bind
+
+    tool = deepcopy(TOOL_CONTRACTS[0])
+    tool["actions"].append(deepcopy(tool["actions"][0]))
+    with pytest.raises(ValueError, match="Duplicate"):
+        _bind(tool)
+
+
+def test_every_invalid_selector_lists_catalog_options_without_a_checkout():
+    from ableton_mcp.tools.dispatch import invoke
+    from tests.helpers.operations import FakeClient
+
+    client = FakeClient()
+    for tool in TOOL_CONTRACTS:
+        name = tool["name"]
+        choices = [action["name"] for action in tool["actions"]]
+        if name == "track_creation":
+            choices = tool["top_level_enums"]["track_type"]
+        result = invoke(name, "missing", {}, client.connection)
+        assert result.startswith("Error: Unknown ")
+        assert result.endswith(", ".join(choices))
+    assert client.borrow_count == 0

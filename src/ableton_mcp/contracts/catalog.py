@@ -1,8 +1,8 @@
 # Machine-readable tool contracts for consolidated AbletonMCP tools.
 from collections.abc import Iterable
-from typing import Any
+from copy import deepcopy
 
-from ableton_mcp.contracts.models import ActionSpec, ToolSpec, action_help
+from ableton_mcp.contracts.models import ActionSpec, ToolCatalog, ToolSpec, action_help
 
 TOOL_CONTRACT_SCHEMA_VERSION = 1
 
@@ -36,7 +36,7 @@ def _tool(
     optional_top_level: Iterable[str] = (),
     top_level_enums: dict[str, list[str]] | None = None,
     actions: Iterable[ActionSpec] = (),
-    examples: Iterable[dict[str, Any]] = (),
+    examples: Iterable[dict[str, object]] = (),
 ) -> ToolSpec:
     return {
         "name": name,
@@ -573,18 +573,20 @@ TOOL_CONTRACTS: list[ToolSpec] = [
 ]
 
 
-def tool_contract_catalog() -> dict[str, Any]:
+def tool_contract_catalog() -> ToolCatalog:
+    """Give callers their own snapshot without exposing the live registry."""
     return {
         "schema_version": TOOL_CONTRACT_SCHEMA_VERSION,
-        "tools": TOOL_CONTRACTS,
+        "tools": deepcopy(TOOL_CONTRACTS),
     }
 
 
 BY_NAME = {tool["name"]: tool for tool in TOOL_CONTRACTS}
+if len(BY_NAME) != len(TOOL_CONTRACTS):
+    raise ValueError("Duplicate tool name in the catalog")
 
 # Model-facing details that are shared across operations, in addition to per-action fields.
 _GUIDANCE = {
-    "track_creation": "Choose track_type from midi, audio, return.",
     "track_management": "Volume is 0–1, pan is -1–1. Return tracks follow regular tracks.",
     "clip_management": "Lengths are in bars. Bank, sub-bank and program are 1–128 or null.",
     "eq_control": "Band indices are 0–7. Supply frequency in Hz and gain in dB.",
@@ -598,6 +600,9 @@ _GUIDANCE = {
 def description(name: str) -> str:
     tool = BY_NAME[name]
     lines = [tool["description"], "Indices are zero-based."]
+    if name == "track_creation":
+        types = ", ".join(tool["top_level_enums"]["track_type"])
+        lines.append(f"Choose track_type from {types}.")
     if name in _GUIDANCE:
         lines.append(_GUIDANCE[name])
     if name in ("notes_management", "arrangement_clip_management"):

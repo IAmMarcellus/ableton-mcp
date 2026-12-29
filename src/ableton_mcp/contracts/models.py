@@ -1,6 +1,6 @@
 """The v1 JSON contract. Keep runtime callables out of serialized data."""
 
-from typing import Any, TypedDict
+from typing import TypedDict
 
 
 class ActionSpec(TypedDict):
@@ -21,7 +21,12 @@ class ToolSpec(TypedDict):
     top_level_enums: dict[str, list[str]]
     params_location: str
     actions: list[ActionSpec]
-    examples: list[dict[str, Any]]
+    examples: list[dict[str, object]]
+
+
+class ToolCatalog(TypedDict):
+    schema_version: int
+    tools: list[ToolSpec]
 
 
 def action_help(action: ActionSpec) -> str:

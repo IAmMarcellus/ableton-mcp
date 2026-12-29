@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from ableton_mcp.contracts.catalog import TOOL_CONTRACTS
+from ableton_mcp.contracts.catalog import BY_NAME
 from ableton_mcp.contracts.models import ActionSpec, ToolSpec
 from ableton_mcp.operations import (
     arrangement,
@@ -62,9 +62,15 @@ class Binding:
 def _bind(tool: ToolSpec) -> dict[str, Binding]:
     name = tool["name"]
     implementations = OPERATIONS[name]
-    specs: dict[str, ActionSpec | None] = {action["name"]: action for action in tool["actions"]}
+    specs: dict[str, ActionSpec | None]
     if name == "track_creation":
-        specs = dict.fromkeys(tool["top_level_enums"]["track_type"])
+        choices = tool["top_level_enums"]["track_type"]
+        specs = dict.fromkeys(choices)
+    else:
+        choices = [action["name"] for action in tool["actions"]]
+        specs = {action["name"]: action for action in tool["actions"]}
+    if len(specs) != len(choices):
+        raise ValueError(f"Duplicate selector for {name}")
     if specs.keys() != implementations.keys():
         raise ValueError(
             f"Unmatched operations for {name}: {sorted(specs.keys() ^ implementations.keys())}"
@@ -72,4 +78,7 @@ def _bind(tool: ToolSpec) -> dict[str, Binding]:
     return {key: Binding(spec, implementations[key]) for key, spec in specs.items()}
 
 
-BINDINGS = {tool["name"]: _bind(tool) for tool in TOOL_CONTRACTS}
+if OPERATIONS.keys() != BY_NAME.keys():
+    raise ValueError(f"Unmatched tools: {sorted(OPERATIONS.keys() ^ BY_NAME.keys())}")
+
+BINDINGS = {name: _bind(tool) for name, tool in BY_NAME.items()}
