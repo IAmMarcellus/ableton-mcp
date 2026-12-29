@@ -109,14 +109,6 @@ PATH_TO_YOUR_ENVIRONMENT/bin/ableton-mcp server
 
 Replace `PATH_TO_YOUR_ENVIRONMENT` as explained above.
 
-#### Step 6 (Development Only): Run on Save
-
-1. In settings change your **Marketplace Extension Gallery Service URL** to `https://marketplace.visualstudio.com/_apis/public/gallery` and your **Marketplace Gallery Item URL** to `https://marketplace.visualstudio.com/items`
-**Note:** Original values: `https://marketplace.windsurf.com/vscode/gallery` and `https://marketplace.windsurf.com/vscode/item`
-
-2. Install the [Run on Save](https://marketplace.visualstudio.com/items?itemName=pucelle.run-on-save) extension from the marketplace
-
-
 #### For Other AI Tools:
 
 Any AI tool that supports MCP can be connected by pointing it to the `ableton-mcp server` command in your environment.
@@ -173,33 +165,10 @@ ableton-mcp info
 ableton-mcp server --host 127.0.0.1 --port 8080
 ```
 
-## Development Workflow
+## Development
 
-To streamline development, we've included a `dev_sync.sh` script that automates the "edit-install-restart-test" loop.
-
-### Automating Remote Script Updates
-
-If you're making changes to the `AbletonMCP_Remote_Script` or the MCP server code, run:
-
-```bash
-./dev_sync.sh
-```
-
-This script will:
-1. Reinstall the Remote Script to Ableton Live's MIDI Remote Scripts directory
-2. Force a restart of Ableton Live (macOS/WSL)
-3. Wait for the Remote Script to initialize
-4. Run diagnostic tests to verify the connection
-
-### Running Specific Tests
-
-You can also run a specific test file from the `tests/` directory:
-
-```bash
-./dev_sync.sh volume_control_test
-```
-
-This will perform the sync and then run `tests/volume_control_test.py`.
+Use an isolated development environment. Saving a source file must never install a Remote Script or restart Live.
+Live diagnostics may edit the current set and require explicit opt-in with a disposable set.
 
 ## License
 

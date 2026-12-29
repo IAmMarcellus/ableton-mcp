@@ -1,12 +1,21 @@
-# Python-generated files
 __pycache__/
 *.py[oc]
 build/
 dist/
 wheels/
 *.egg-info
-
-# Virtual environments
-.venv
+.venv*/
+ableton-mcp-env/
 .DS_Store
-docs
+.pytest_cache/
+.ruff_cache/
+.import_linter_cache/
+.embold/
+.coverage
+.hypothesis/
+.env
+.env.*
+!.env.example
+*.als
+*.wav
+tool-logs/
