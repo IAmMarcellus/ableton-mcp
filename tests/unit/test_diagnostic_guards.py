@@ -1,9 +1,12 @@
 """Inspect manual Live diagnostics without importing or executing them."""
 
 import ast
+import socket
 from pathlib import Path
 
 import pytest
+
+from scripts.check_dev_env import validate_dev_env
 
 ROOT = Path(__file__).resolve().parents[2]
 LIVE = ROOT / "scripts" / "live"
@@ -88,11 +91,72 @@ def test_socket_calls_follow_the_guarded_address_lookup(name: str) -> None:
                 ), func.name
 
 
-def test_offline_guard_blocks_datagrams_even_during_collection():
-    import socket
+@pytest.mark.parametrize("method", ["connect", "connect_ex"])
+@pytest.mark.parametrize(
+    ("kind", "port"),
+    [(socket.SOCK_STREAM, 9877), (socket.SOCK_DGRAM, 9878), (socket.SOCK_DGRAM, 9879)],
+)
+def test_offline_guard_blocks_live_and_max_connections(method, kind, port):
+    # Use closed sockets so a broken guard cannot make a real connection.
+    sock = socket.socket(socket.AF_INET, kind)
+    sock.close()
+    with pytest.raises(RuntimeError, match="Network access is disabled"):
+        getattr(sock, method)(("127.0.0.1", port))
 
-    # A closed socket guarantees that a broken guard cannot transmit a datagram.
+
+@pytest.mark.parametrize("port", [9878, 9879])
+def test_offline_guard_blocks_datagrams(port):
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.close()
     with pytest.raises(RuntimeError, match="Network access is disabled"):
-        sock.sendto(b"", ("127.0.0.1", 0))
+        sock.sendto(b"", ("127.0.0.1", port))
+
+
+@pytest.mark.skipif(not hasattr(socket.socket, "sendmsg"), reason="sendmsg unavailable")
+@pytest.mark.parametrize("port", [9878, 9879])
+def test_offline_guard_blocks_datagrams_via_sendmsg(port):
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.close()
+    with pytest.raises(RuntimeError, match="Network access is disabled"):
+        sock.sendmsg([b""], [], 0, ("127.0.0.1", port))
+
+
+@pytest.mark.parametrize("address", [("127.0.0.1", 9877), ("0.0.0.0", 0)])
+def test_offline_guard_blocks_fixed_or_external_listeners(address):
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.close()
+    with pytest.raises(RuntimeError, match="ephemeral loopback"):
+        sock.bind(address)
+
+
+@pytest.mark.parametrize(
+    "target", ["", ".", ".venv", "./.venv/", "subdir/../.venv", ".venv/nested"]
+)
+def test_dev_setup_rejects_overlap_with_client_environment(tmp_path, target):
+    with pytest.raises(ValueError, match="DEV_ENV"):
+        validate_dev_env(tmp_path, target)
+
+
+def test_dev_setup_detects_aliased_client_environment(tmp_path):
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    live = tmp_path / "client"
+    live.mkdir()
+    (checkout / ".venv").symlink_to(live, target_is_directory=True)
+    (checkout / "dev-link").symlink_to(live, target_is_directory=True)
+    (checkout / "alias").symlink_to(checkout, target_is_directory=True)
+    for target in [
+        str(live),
+        "dev-link",
+        "alias/.venv",
+        "dev-link/nested",
+        "dev-link/../.venv",
+        ".",
+    ]:
+        with pytest.raises(ValueError, match="DEV_ENV"):
+            validate_dev_env(checkout, target)
+
+
+@pytest.mark.parametrize("target", [".venv-dev", ".venv-dev310", "dev-environments/test"])
+def test_independent_dev_environments_are_allowed(tmp_path, target):
+    validate_dev_env(tmp_path, target)

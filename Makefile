@@ -5,13 +5,15 @@ PYTHON := $(BIN)/python
 RUFF := $(BIN)/ruff
 PYTEST := $(PYTHON) -m pytest -q
 SOURCES := src MCP_Server AbletonMCP_Remote_Script tests scripts typings
-export UV_PROJECT_ENVIRONMENT := $(DEV_ENV)
+export DEV_ENV
+unexport UV_PROJECT_ENVIRONMENT
 
 .PHONY: setup format format-check lint typecheck architecture test-unit test-contracts test-integration verify
 verify: format-check lint typecheck architecture test-unit test-contracts test-integration
 
 setup:
-	uv sync --locked --group dev
+	uv run --no-project --isolated python -I scripts/check_dev_env.py
+	UV_PROJECT_ENVIRONMENT="$$DEV_ENV" uv sync --locked --group dev
 
 format:
 	$(RUFF) check --select I --fix $(SOURCES)

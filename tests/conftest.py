@@ -33,6 +33,8 @@ def _guard_socket_calls() -> None:
         raise RuntimeError("Network access is disabled in the offline suite")
 
     _guard.setattr(socket.socket, "sendto", block_datagrams)
+    if hasattr(socket.socket, "sendmsg"):
+        _guard.setattr(socket.socket, "sendmsg", block_datagrams)
     _guard.setattr(socket.socket, "bind", bind_test_listener)
     _guard.setattr(socket.socket, "connect", restrict(socket.socket.connect))
     _guard.setattr(socket.socket, "connect_ex", restrict(socket.socket.connect_ex))
