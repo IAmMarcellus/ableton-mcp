@@ -288,9 +288,13 @@ CASES = {
     },
     "routing_management": {
         "get_sends": example(
-            Command("get_track_info", TRACK),
+            Command("get_track_routing_info", TRACK),
             **TRACK,
-            result={"num_sends": 1, "sends": [{"name": "A", "value": 0.2}]},
+            result={
+                "num_sends": 1,
+                "track_name": "Keys",
+                "sends": [{"send_index": 0, "return_track_name": "A", "level": 0.2}],
+            },
         ),
         "set_send": example(
             Command("set_send_level", {**TRACK, "send_index": 0, "value": 0.2}),

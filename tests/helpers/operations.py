@@ -23,7 +23,6 @@ TRACK_INFO = {
     "is_midi_track": True,
     "devices": [{"name": "Operator", "class_name": "Operator"}],
     "clip_slots": [{"has_clip": False}, {"has_clip": True, "name": "Intro"}],
-    "sends": [{"name": "A", "value": 0.2}],
 }
 DEVICE_INFO = {
     "device_name": "EQ Eight",
@@ -35,6 +34,10 @@ DEVICE_INFO = {
 REPLIES = {
     "get_session_info": SESSION_INFO,
     "get_track_info": TRACK_INFO,
+    "get_track_routing_info": {
+        "track_name": "Keys",
+        "sends": [{"send_index": 0, "return_track_name": "A", "level": 0.2}],
+    },
     "get_cue_points": {"cue_points": [{"time": 7.0}]},
     "get_arrangement_clips": {
         "arrangement_clips": [{"start_time": 7.0, "length": 3.5, "end_time": 10.5}]

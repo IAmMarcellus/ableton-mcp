@@ -7,11 +7,10 @@ from ableton_mcp.operations.context import Arguments, CommandClient, Operation
 
 def get_sends(ableton: CommandClient, arguments: Arguments) -> str:
     track_index = arguments["track_index"]
-    result = ableton.send_command("get_track_info", {"track_index": track_index})
-    # Extract send information from track info
+    result = ableton.send_command("get_track_routing_info", {"track_index": track_index})
     sends_info = {
         "track_index": track_index,
-        "track_name": result.get("name", ""),
+        "track_name": result.get("track_name", ""),
         "sends": result.get("sends", []),
         "num_sends": len(result.get("sends", [])),
     }
