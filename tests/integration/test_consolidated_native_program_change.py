@@ -1,6 +1,6 @@
 import json
 
-from MCP_Server.server import consolidated_native_program_change as native_pc
+from ableton_mcp.tools import native_program_change as native_pc
 
 
 class FakeAbleton:

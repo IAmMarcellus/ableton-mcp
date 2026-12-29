@@ -1,0 +1,100 @@
+"""Operations for routing management."""
+
+import json
+
+from ableton_mcp.operations.context import Arguments, CommandClient, Operation
+
+
+def get_sends(ableton: CommandClient, arguments: Arguments) -> str:
+    track_index = arguments["track_index"]
+    result = ableton.send_command("get_track_info", {"track_index": track_index})
+    # Extract send information from track info
+    sends_info = {
+        "track_index": track_index,
+        "track_name": result.get("name", ""),
+        "sends": result.get("sends", []),
+        "num_sends": len(result.get("sends", [])),
+    }
+    return json.dumps(sends_info, indent=2)
+
+
+def set_send(ableton: CommandClient, arguments: Arguments) -> str:
+    track_index = arguments["track_index"]
+    params = arguments["params"]
+    send_index = params.get("send_index")
+    level = params.get("level")
+    if send_index is None or level is None:
+        return "Error: send_index and level parameters are required for set_send action"
+    if not 0.0 <= level <= 1.0:
+        return "Error: level must be between 0.0 and 1.0"
+    ableton.send_command(
+        "set_send_level", {"track_index": track_index, "send_index": send_index, "value": level}
+    )
+    return f"Set send {send_index} level to {level} for track {track_index}"
+
+
+def get_routing_info(ableton: CommandClient, arguments: Arguments) -> str:
+    track_index = arguments["track_index"]
+    result = ableton.send_command("get_track_routing_info", {"track_index": track_index})
+    return json.dumps(result, indent=2)
+
+
+def get_input_routing(ableton: CommandClient, arguments: Arguments) -> str:
+    track_index = arguments["track_index"]
+    result = ableton.send_command("get_track_input_routing", {"track_index": track_index})
+    return json.dumps(result, indent=2)
+
+
+def set_input_routing(ableton: CommandClient, arguments: Arguments) -> str:
+    track_index = arguments["track_index"]
+    params = arguments["params"]
+    input_type = params.get("input_type")
+    input_channel = params.get("input_channel")
+    if input_type is None:
+        return "Error: input_type parameter is required for set_input_routing action"
+    ableton.send_command(
+        "set_track_input_routing",
+        {"track_index": track_index, "input_type": input_type, "input_channel": input_channel},
+    )
+    return f"Set input routing for track {track_index} to {input_type}"
+
+
+def set_sidechain(ableton: CommandClient, arguments: Arguments) -> str:
+    track_index = arguments["track_index"]
+    params = arguments["params"]
+    device_index = params.get("device_index")
+    sidechain_track_index = params.get("sidechain_track_index")
+    if device_index is None or sidechain_track_index is None:
+        return "Error: device_index and sidechain_track_index parameters are required for set_sidechain action"
+    ableton.send_command(
+        "set_sidechain_routing",
+        {
+            "track_index": track_index,
+            "device_index": device_index,
+            "sidechain_track_index": sidechain_track_index,
+        },
+    )
+    return f"Set sidechain routing for device {device_index} on track {track_index} to use track {sidechain_track_index} as sidechain input"
+
+
+def get_sidechain(ableton: CommandClient, arguments: Arguments) -> str:
+    track_index = arguments["track_index"]
+    params = arguments["params"]
+    device_index = params.get("device_index")
+    if device_index is None:
+        return "Error: device_index parameter is required for get_sidechain action"
+    result = ableton.send_command(
+        "get_sidechain_routing", {"track_index": track_index, "device_index": device_index}
+    )
+    return json.dumps(result, indent=2)
+
+
+ACTIONS: dict[str, Operation] = {
+    "get_sends": get_sends,
+    "set_send": set_send,
+    "get_routing_info": get_routing_info,
+    "get_input_routing": get_input_routing,
+    "set_input_routing": set_input_routing,
+    "set_sidechain": set_sidechain,
+    "get_sidechain": get_sidechain,
+}

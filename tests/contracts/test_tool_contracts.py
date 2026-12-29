@@ -1,6 +1,5 @@
 from MCP_Server.server.tool_contracts import TOOL_CONTRACTS, tool_contract_catalog
 
-
 ALLOWED_BUDDY_TOOLS = {
     "session_control",
     "track_management",

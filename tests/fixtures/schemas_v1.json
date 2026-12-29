@@ -1,0 +1,635 @@
+{
+  "session_control": {
+    "properties": {
+      "action": {
+        "title": "Action",
+        "type": "string"
+      },
+      "params": {
+        "anyOf": [
+          {
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Params"
+      }
+    },
+    "required": [
+      "action"
+    ],
+    "title": "session_controlArguments",
+    "type": "object"
+  },
+  "track_management": {
+    "properties": {
+      "action": {
+        "title": "Action",
+        "type": "string"
+      },
+      "track_index": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Track Index"
+      },
+      "params": {
+        "anyOf": [
+          {
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Params"
+      }
+    },
+    "required": [
+      "action"
+    ],
+    "title": "track_managementArguments",
+    "type": "object"
+  },
+  "track_creation": {
+    "properties": {
+      "track_type": {
+        "title": "Track Type",
+        "type": "string"
+      },
+      "name": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Name"
+      }
+    },
+    "required": [
+      "track_type"
+    ],
+    "title": "track_creationArguments",
+    "type": "object"
+  },
+  "clip_management": {
+    "properties": {
+      "action": {
+        "title": "Action",
+        "type": "string"
+      },
+      "track_index": {
+        "title": "Track Index",
+        "type": "integer"
+      },
+      "clip_index": {
+        "title": "Clip Index",
+        "type": "integer"
+      },
+      "params": {
+        "anyOf": [
+          {
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Params"
+      }
+    },
+    "required": [
+      "action",
+      "track_index",
+      "clip_index"
+    ],
+    "title": "clip_managementArguments",
+    "type": "object"
+  },
+  "notes_management": {
+    "properties": {
+      "action": {
+        "title": "Action",
+        "type": "string"
+      },
+      "track_index": {
+        "title": "Track Index",
+        "type": "integer"
+      },
+      "clip_index": {
+        "title": "Clip Index",
+        "type": "integer"
+      },
+      "params": {
+        "anyOf": [
+          {
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Params"
+      }
+    },
+    "required": [
+      "action",
+      "track_index",
+      "clip_index"
+    ],
+    "title": "notes_managementArguments",
+    "type": "object"
+  },
+  "routing_management": {
+    "properties": {
+      "action": {
+        "title": "Action",
+        "type": "string"
+      },
+      "track_index": {
+        "title": "Track Index",
+        "type": "integer"
+      },
+      "params": {
+        "anyOf": [
+          {
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Params"
+      }
+    },
+    "required": [
+      "action",
+      "track_index"
+    ],
+    "title": "routing_managementArguments",
+    "type": "object"
+  },
+  "recording_control": {
+    "properties": {
+      "action": {
+        "title": "Action",
+        "type": "string"
+      },
+      "params": {
+        "anyOf": [
+          {
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Params"
+      }
+    },
+    "required": [
+      "action"
+    ],
+    "title": "recording_controlArguments",
+    "type": "object"
+  },
+  "device_parameters": {
+    "properties": {
+      "action": {
+        "title": "Action",
+        "type": "string"
+      },
+      "track_index": {
+        "title": "Track Index",
+        "type": "integer"
+      },
+      "device_index": {
+        "title": "Device Index",
+        "type": "integer"
+      },
+      "params": {
+        "anyOf": [
+          {
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Params"
+      }
+    },
+    "required": [
+      "action",
+      "track_index",
+      "device_index"
+    ],
+    "title": "device_parametersArguments",
+    "type": "object"
+  },
+  "device_effects": {
+    "properties": {
+      "action": {
+        "title": "Action",
+        "type": "string"
+      },
+      "track_index": {
+        "title": "Track Index",
+        "type": "integer"
+      },
+      "device_index": {
+        "title": "Device Index",
+        "type": "integer"
+      },
+      "params": {
+        "anyOf": [
+          {
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Params"
+      }
+    },
+    "required": [
+      "action",
+      "track_index",
+      "device_index"
+    ],
+    "title": "device_effectsArguments",
+    "type": "object"
+  },
+  "eq_control": {
+    "properties": {
+      "action": {
+        "title": "Action",
+        "type": "string"
+      },
+      "track_index": {
+        "title": "Track Index",
+        "type": "integer"
+      },
+      "device_index": {
+        "title": "Device Index",
+        "type": "integer"
+      },
+      "params": {
+        "anyOf": [
+          {
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Params"
+      }
+    },
+    "required": [
+      "action",
+      "track_index",
+      "device_index"
+    ],
+    "title": "eq_controlArguments",
+    "type": "object"
+  },
+  "browser_navigation": {
+    "properties": {
+      "action": {
+        "title": "Action",
+        "type": "string"
+      },
+      "params": {
+        "anyOf": [
+          {
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Params"
+      }
+    },
+    "required": [
+      "action"
+    ],
+    "title": "browser_navigationArguments",
+    "type": "object"
+  },
+  "browser_loading": {
+    "properties": {
+      "action": {
+        "title": "Action",
+        "type": "string"
+      },
+      "params": {
+        "anyOf": [
+          {
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Params"
+      }
+    },
+    "required": [
+      "action"
+    ],
+    "title": "browser_loadingArguments",
+    "type": "object"
+  },
+  "drum_rack_management": {
+    "properties": {
+      "action": {
+        "title": "Action",
+        "type": "string"
+      },
+      "track_index": {
+        "title": "Track Index",
+        "type": "integer"
+      },
+      "rack_device_index": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Rack Device Index"
+      },
+      "params": {
+        "anyOf": [
+          {
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Params"
+      }
+    },
+    "required": [
+      "action",
+      "track_index"
+    ],
+    "title": "drum_rack_managementArguments",
+    "type": "object"
+  },
+  "clip_automation": {
+    "properties": {
+      "action": {
+        "title": "Action",
+        "type": "string"
+      },
+      "track_index": {
+        "title": "Track Index",
+        "type": "integer"
+      },
+      "clip_index": {
+        "title": "Clip Index",
+        "type": "integer"
+      },
+      "params": {
+        "anyOf": [
+          {
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Params"
+      }
+    },
+    "required": [
+      "action",
+      "track_index",
+      "clip_index"
+    ],
+    "title": "clip_automationArguments",
+    "type": "object"
+  },
+  "arrangement_automation": {
+    "properties": {
+      "action": {
+        "title": "Action",
+        "type": "string"
+      },
+      "track_index": {
+        "title": "Track Index",
+        "type": "integer"
+      },
+      "params": {
+        "anyOf": [
+          {
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Params"
+      }
+    },
+    "required": [
+      "action",
+      "track_index"
+    ],
+    "title": "arrangement_automationArguments",
+    "type": "object"
+  },
+  "automation_recording": {
+    "properties": {
+      "action": {
+        "title": "Action",
+        "type": "string"
+      },
+      "params": {
+        "anyOf": [
+          {
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Params"
+      }
+    },
+    "required": [
+      "action"
+    ],
+    "title": "automation_recordingArguments",
+    "type": "object"
+  },
+  "arrangement_clip_management": {
+    "properties": {
+      "action": {
+        "title": "Action",
+        "type": "string"
+      },
+      "track_index": {
+        "title": "Track Index",
+        "type": "integer"
+      },
+      "params": {
+        "anyOf": [
+          {
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Params"
+      }
+    },
+    "required": [
+      "action",
+      "track_index"
+    ],
+    "title": "arrangement_clip_managementArguments",
+    "type": "object"
+  },
+  "audio_capture": {
+    "properties": {
+      "action": {
+        "title": "Action",
+        "type": "string"
+      },
+      "params": {
+        "anyOf": [
+          {
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Params"
+      }
+    },
+    "required": [
+      "action"
+    ],
+    "title": "audio_captureArguments",
+    "type": "object"
+  },
+  "midi_program_change": {
+    "properties": {
+      "action": {
+        "title": "Action",
+        "type": "string"
+      },
+      "track_index": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Track Index"
+      },
+      "params": {
+        "anyOf": [
+          {
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Params"
+      }
+    },
+    "required": [
+      "action"
+    ],
+    "title": "midi_program_changeArguments",
+    "type": "object"
+  },
+  "native_program_change": {
+    "properties": {
+      "action": {
+        "title": "Action",
+        "type": "string"
+      },
+      "track_index": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Track Index"
+      },
+      "params": {
+        "anyOf": [
+          {
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Params"
+      }
+    },
+    "required": [
+      "action"
+    ],
+    "title": "native_program_changeArguments",
+    "type": "object"
+  },
+  "tool_contracts": {
+    "properties": {},
+    "title": "tool_contractsArguments",
+    "type": "object"
+  }
+}

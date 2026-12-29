@@ -30,7 +30,7 @@ class FakeAbleton:
                 "devices_after": [],
                 "new_devices": [],
             }
-        raise AssertionError("unexpected command: {0}".format(command))
+        raise AssertionError(f"unexpected command: {command}")
 
 
 def midi_track_with_devices(devices):
@@ -81,14 +81,16 @@ def test_unplayable_drum_check_returns_warning_without_loading():
 def test_playable_drum_check_returns_ok_without_loading():
     ableton = FakeAbleton(
         {},
-        midi_track_with_devices([
-            {
-                "name": "Core 808 Kit",
-                "class_name": "DrumGroupDevice",
-                "type": "drum_rack",
-                "populated_pad_count": 8,
-            }
-        ]),
+        midi_track_with_devices(
+            [
+                {
+                    "name": "Core 808 Kit",
+                    "class_name": "DrumGroupDevice",
+                    "type": "drum_rack",
+                    "populated_pad_count": 8,
+                }
+            ]
+        ),
     )
 
     result = ensure_playable_instrument_on_track(ableton, 0, "drums", [36, 38])
