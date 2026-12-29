@@ -127,4 +127,4 @@ forbidden_modules = ["MCP_Server"]
 name = "domain calculations do not use framework or I/O adapters"
 type = "forbidden"
 source_modules = ["ableton_mcp.domain", "ableton_mcp.contracts"]
-forbidden_modules = ["mcp", "socket", "psutil", "flask", "subprocess"]
+forbidden_modules = ["mcp", "socket", "psutil", "flask", "subprocess", "Live", "_Framework", "live_host"]

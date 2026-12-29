@@ -17,7 +17,11 @@ assert entry.load() is cli.main is app.main
 assert server.main is main
 assert "get_session_info" in COMMANDS
 source = remote_script_source()
-assert (source / "commands" / "__init__.py").is_file()
+remote_src = Path(__file__).resolve().parents[1] / "AbletonMCP_Remote_Script"
+for module in remote_src.rglob("*.py"):
+    relative = module.relative_to(remote_src)
+    assert (source / relative).is_file(), relative
+assert dist.files and not any(file.parts[0] == "typings" for file in dist.files)
 for filename, _ in helper_paths(source):
     assert (source / "MaxForLive" / filename).is_file(), filename
 # The wheel resolves a fresh dependency set. Confirm that FastMCP still
