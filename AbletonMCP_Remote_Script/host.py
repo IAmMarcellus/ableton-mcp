@@ -8,7 +8,11 @@ and give command arguments and serialized results ordinary Python types.
 from typing import TYPE_CHECKING, Any, Dict
 
 if TYPE_CHECKING:
+    from typing import Optional
+
     from live_host import Application, Song
+
+    from .browser import _BrowserSearchBudget
 
 
 LiveObject = Any
@@ -35,7 +39,9 @@ class BrowserClient(LiveHost):
 
     if TYPE_CHECKING:
 
-        def _load_browser_item(self, track_index: int, item_uri: str) -> Payload: ...
+        def _load_browser_item(
+            self, track_index: int, item_uri: str, *, budget: Optional[_BrowserSearchBudget] = None
+        ) -> Payload: ...
         def _resolve_browser_item_by_uri(
             self, uri: str, require_loadable: bool = False, max_depth: int = 10
         ) -> LiveObject: ...

@@ -7,6 +7,7 @@ import time
 import traceback
 from typing import Dict, Iterator, List, Optional, Tuple, Union
 
+from .browser import BrowserSearchExhausted, find_helper_item, helper_search_budget
 from .host import LIVE_API_ERRORS, LiveHost, LiveObject, Payload
 from .utils import get_track_by_index, validate_index
 
@@ -86,40 +87,6 @@ class AudioCaptureMixin(LiveHost):
             time.sleep(0.5)
         return removed
 
-    def _find_browser_item_by_name(
-        self, browser_or_item: LiveObject, name: str, max_depth: int = 12, current_depth: int = 0
-    ) -> LiveObject:
-        try:
-            if current_depth > max_depth:
-                return None
-
-            item_name = getattr(browser_or_item, "name", "")
-            if (
-                item_name
-                and self._is_audio_capture_helper_name(item_name)
-                and getattr(browser_or_item, "is_loadable", False)
-            ):
-                return browser_or_item
-
-            if hasattr(browser_or_item, "children") and browser_or_item.children:
-                for child in browser_or_item.children:
-                    result = self._find_browser_item_by_name(
-                        child, name, max_depth, current_depth + 1
-                    )
-                    if result:
-                        return result
-
-            for attr in ["audio_effects", "places", "user_library", "packs"]:
-                if hasattr(browser_or_item, attr):
-                    result = self._find_browser_item_by_name(
-                        getattr(browser_or_item, attr), name, max_depth, current_depth + 1
-                    )
-                    if result:
-                        return result
-        except LIVE_API_ERRORS as e:
-            self.log_message("Error searching browser item by name: " + str(e))
-        return None
-
     def _ensure_audio_capture_helper(
         self,
         track: LiveObject,
@@ -139,18 +106,10 @@ class AudioCaptureMixin(LiveHost):
             return existing, warnings
 
         all_helpers = self._find_audio_capture_devices()
-        if all_helpers:
-            if not relocate:
-                raise RuntimeError(
-                    "AbletonMCP Audio Capture helper is loaded on a different track. "
-                    "Move the helper to the target track/master for this capture, or remove the other helper first."
-                )
-            removed = self._remove_audio_capture_helpers()
-            warnings.append(
-                "Moved audio capture helper to {0}; removed existing helper from {1}".format(
-                    track.name,
-                    ", ".join(removed),
-                )
+        if all_helpers and not relocate:
+            raise RuntimeError(
+                "AbletonMCP Audio Capture helper is loaded on a different track. "
+                "Move the helper to the target track/master for this capture, or remove the other helper first."
             )
 
         if not load_if_missing:
@@ -161,8 +120,22 @@ class AudioCaptureMixin(LiveHost):
 
         try:
             app = self.application()
-            item = self._find_browser_item_by_name(app.browser, HELPER_DEVICE_NAME)
+            item = find_helper_item(
+                app.browser,
+                self._is_audio_capture_helper_name,
+                category="audio_effects",
+                budget=helper_search_budget(),
+                log=self.log_message,
+            )
             if item:
+                # Both devices listen on the same port. Locate a replacement first.
+                if all_helpers:
+                    removed = self._remove_audio_capture_helpers()
+                    warnings.append(
+                        "Moved audio capture helper to {0}; removed existing helper from {1}".format(
+                            track.name, ", ".join(removed)
+                        )
+                    )
                 self._song.view.selected_track = track
                 app.browser.load_item(item)
                 time.sleep(0.1)
@@ -174,6 +147,8 @@ class AudioCaptureMixin(LiveHost):
                 )
             else:
                 warnings.append("Could not find AbletonMCP Audio Capture in Live's browser")
+        except BrowserSearchExhausted:
+            raise
         except LIVE_API_ERRORS as e:
             warnings.append("Helper auto-load failed: " + str(e))
 
@@ -338,71 +313,34 @@ class AudioCaptureMixin(LiveHost):
             "warnings": warnings,
         }
 
-    def _start_audio_capture(self, params: Payload) -> Payload:
-        states = self._get_audio_capture_states()
-        capture_id = params.get("capture_id")
-        file_path = params.get("file_path")
-        helper_port = int(params.get("helper_port", DEFAULT_HELPER_PORT))
-        max_duration_seconds = float(params.get("max_duration_seconds", 120.0))
-
-        if not capture_id:
-            raise ValueError("capture_id is required")
-        if not file_path or not os.path.isabs(file_path):
-            raise ValueError("file_path must be an absolute path")
-
-        context = self._get_audio_capture_context(params)
-        scope = context["scope"]
-        record_scope = context["record_scope"]
-        trigger_track = context["trigger_track"]
-        capture_track = context["capture_track"]
-        track_index = context["track_index"]
-        clip_index = context["clip_index"]
-
-        helper_device, warnings = self._ensure_audio_capture_helper(
-            capture_track,
-            helper_port=helper_port,
-            relocate=False,
-            load_if_missing=False,
-        )
+    def _capture_duration(self, context: Payload, params: Payload) -> Tuple[float, float]:
         duration_beats = self._get_audio_capture_duration_beats(
-            scope,
-            trigger_track if scope == "session_clip" else capture_track,
-            clip_index,
+            context["scope"],
+            context["trigger_track"]
+            if context["scope"] == "session_clip"
+            else context["capture_track"],
+            context["clip_index"],
             params.get("duration_beats"),
         )
         duration_seconds = (60.0 / float(self._song.tempo)) * duration_beats
         if duration_seconds <= 0:
             raise ValueError("Capture duration must be positive")
-        if duration_seconds > max_duration_seconds:
+        if duration_seconds > float(params.get("max_duration_seconds", 120.0)):
             raise ValueError("Capture duration exceeds max_duration_seconds")
+        return duration_beats, duration_seconds
 
-        previous_state = {
-            "was_playing": self._song.is_playing,
-            "song_time": self._song.current_song_time,
-            "scope": scope,
-            "record_scope": record_scope,
-            "track_index": track_index,
-            "clip_index": clip_index,
-        }
-
-        helper_result = self._send_audio_capture_helper_command(
-            {
-                "action": "start",
-                "capture_id": capture_id,
-                "path": file_path,
-                "duration_ms": int(duration_seconds * 1000),
-            },
-            helper_port=helper_port,
-        )
-
+    def _begin_capture_playback(
+        self, context: Payload, previous_state: Payload, *, capture_id: str, helper_port: int
+    ) -> None:
         try:
-            if scope == "session_clip":
-                slot = trigger_track.clip_slots[clip_index]
+            if context["scope"] == "session_clip":
+                slot = context["trigger_track"].clip_slots[context["clip_index"]]
                 previous_state["clip_was_playing"] = slot.clip.is_playing
                 slot.fire()
             elif not self._song.is_playing:
                 self._song.start_playing()
         except Exception:
+            # The helper has started but playback failed. Stop this capture only.
             try:
                 self._send_audio_capture_helper_command(
                     {"action": "stop", "capture_id": capture_id},
@@ -413,18 +351,55 @@ class AudioCaptureMixin(LiveHost):
                 pass
             raise
 
-        states[capture_id] = {
+    def _start_audio_capture(self, params: Payload) -> Payload:
+        capture_id = params.get("capture_id")
+        file_path = params.get("file_path")
+        helper_port = int(params.get("helper_port", DEFAULT_HELPER_PORT))
+        if not capture_id:
+            raise ValueError("capture_id is required")
+        if not file_path or not os.path.isabs(file_path):
+            raise ValueError("file_path must be an absolute path")
+
+        context = self._get_audio_capture_context(params)
+        capture_track = context["capture_track"]
+        helper_device, warnings = self._ensure_audio_capture_helper(
+            capture_track,
+            helper_port=helper_port,
+            relocate=False,
+            load_if_missing=False,
+        )
+        duration_beats, duration_seconds = self._capture_duration(context, params)
+        previous_state = {
+            "was_playing": self._song.is_playing,
+            "song_time": self._song.current_song_time,
+            "scope": context["scope"],
+            "record_scope": context["record_scope"],
+            "track_index": context["track_index"],
+            "clip_index": context["clip_index"],
+        }
+        helper_result = self._send_audio_capture_helper_command(
+            {
+                "action": "start",
+                "capture_id": capture_id,
+                "path": file_path,
+                "duration_ms": int(duration_seconds * 1000),
+            },
+            helper_port=helper_port,
+        )
+        self._begin_capture_playback(
+            context, previous_state, capture_id=capture_id, helper_port=helper_port
+        )
+        self._get_audio_capture_states()[capture_id] = {
             "previous_state": previous_state,
             "file_path": file_path,
             "helper_port": helper_port,
         }
-
         return {
             "capture_id": capture_id,
             "file_path": file_path,
             "duration_beats": duration_beats,
             "duration_seconds": duration_seconds,
-            "record_scope": record_scope,
+            "record_scope": context["record_scope"],
             "helper": {
                 "device_name": getattr(helper_device, "name", HELPER_DEVICE_NAME),
                 "track_name": getattr(capture_track, "name", ""),

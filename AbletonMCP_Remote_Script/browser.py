@@ -1,7 +1,7 @@
 # Browser-related functionality for AbletonMCP Remote Script
 import time
 import traceback
-from typing import Dict, Iterator, List, Optional
+from typing import Callable, Dict, Iterator, List, Optional, Sequence
 from urllib.parse import unquote
 
 from .host import LIVE_API_ERRORS, LiveHost, LiveObject, Payload
@@ -46,6 +46,13 @@ _URI_CATEGORY_HINTS = {
 # instead of surfacing as a timeout the caller cannot interpret.
 BROWSER_SEARCH_MAX_SECONDS = 15.0
 BROWSER_SEARCH_MAX_NODES = 200000
+# Helper preparation has a 10-second scheduling deadline. Leave time for
+# loading, track selection and the response, including any MIDI URI fallback.
+HELPER_SEARCH_MAX_SECONDS = 7.0
+
+
+class BrowserSearchExhausted(ValueError):
+    """A bounded walk stopped before the requested item could be ruled out."""
 
 
 class _BrowserSearchBudget(object):
@@ -70,22 +77,23 @@ class _BrowserSearchBudget(object):
             max_seconds = BROWSER_SEARCH_MAX_SECONDS
         if max_nodes is None:
             max_nodes = BROWSER_SEARCH_MAX_NODES
-        self.deadline = time.time() + max_seconds
+        self.max_seconds = max_seconds
+        self.max_nodes = max_nodes
+        self.deadline = time.monotonic() + max_seconds
         self.nodes_remaining = max_nodes
         self.exhausted = False
 
-    def spend(self) -> bool:
-        """Charge one visited node. Returns False once the budget is gone.
+    def expired(self) -> bool:
+        if not self.exhausted and time.monotonic() >= self.deadline:
+            self.exhausted = True
+        return self.exhausted
 
-        The clock is only read when a node is charged, so an exhausted budget costs nothing
-        to re-check as the recursion unwinds.
-        """
-        if self.exhausted:
-            return False
-        self.nodes_remaining -= 1
-        if self.nodes_remaining <= 0 or time.time() > self.deadline:
+    def spend(self) -> bool:
+        """Charge one visited node. Returns False once the budget is gone."""
+        if self.nodes_remaining <= 0 or self.expired():
             self.exhausted = True
             return False
+        self.nodes_remaining -= 1
         return True
 
 
@@ -151,14 +159,74 @@ def _path_child(item: LiveObject, part: str) -> LiveObject:
     )
 
 
-def _search_children(item: LiveObject, uri: str) -> Iterator[LiveObject]:
+def _search_children(item: LiveObject, categories: Sequence[str]) -> Iterator[LiveObject]:
     for child in getattr(item, "children", None) or ():
         yield child
     # Try the category the URI names first. Avoid materializing these expensive
     # Live collections until the previous candidate has been checked.
-    for category in _ordered_root_categories(uri):
+    for category in categories:
         if hasattr(item, category):
             yield getattr(item, category)
+
+
+def _search_browser(
+    root: LiveObject,
+    matches: Callable[[LiveObject], bool],
+    *,
+    categories: Sequence[str],
+    budget: _BrowserSearchBudget,
+    max_depth: int,
+    log: Callable[[str], None],
+) -> LiveObject:
+    """Walk lazily, charging each Live proxy before accessing its properties."""
+
+    def visit(item: LiveObject, remaining: int) -> LiveObject:
+        if remaining < 0 or not budget.spend():
+            return None
+        try:
+            if matches(item):
+                return item
+            if not remaining:
+                return None
+            for child in _search_children(item, categories):
+                result = visit(child, remaining - 1)
+                if result is not None or budget.exhausted:
+                    return result
+        except LIVE_API_ERRORS as exc:
+            log("Error searching browser item: " + str(exc))
+        return None
+
+    result = visit(root, max_depth)
+    # A single blocking Live property read can outlast the deadline.
+    return None if budget.expired() else result
+
+
+def helper_search_budget() -> _BrowserSearchBudget:
+    return _BrowserSearchBudget(max_seconds=HELPER_SEARCH_MAX_SECONDS)
+
+
+def find_helper_item(
+    root: LiveObject,
+    matches_name: Callable[[str], bool],
+    *,
+    category: str,
+    budget: _BrowserSearchBudget,
+    log: Callable[[str], None],
+) -> LiveObject:
+    def matches(item: LiveObject) -> bool:
+        return matches_name(getattr(item, "name", "")) and bool(getattr(item, "is_loadable", False))
+
+    result = _search_browser(
+        root,
+        matches,
+        categories=(category, "places", "user_library", "packs"),
+        budget=budget,
+        max_depth=12,
+        log=log,
+    )
+    if budget.exhausted:
+        raise BrowserSearchExhausted("Max helper browser search exceeded its time or node budget")
+    return result
 
 
 class BrowserMixin(LiveHost):
@@ -243,7 +311,9 @@ class BrowserMixin(LiveHost):
             self.log_message(traceback.format_exc())
             raise
 
-    def _load_browser_item(self, track_index: int, item_uri: str) -> Payload:
+    def _load_browser_item(
+        self, track_index: int, item_uri: str, *, budget: Optional[_BrowserSearchBudget] = None
+    ) -> Payload:
         """Load a browser item onto a track by its URI"""
         try:
             self.log_message(
@@ -264,7 +334,7 @@ class BrowserMixin(LiveHost):
 
             # Find the browser item by URI
             self.log_message("DEBUG: Searching for browser item with URI: {0}".format(item_uri))
-            item = self._resolve_browser_item_by_uri(item_uri, require_loadable=True)
+            item = self._resolve_browser_item_by_uri(item_uri, require_loadable=True, budget=budget)
 
             self.log_message(
                 "DEBUG: Found browser item: {0} (loadable: {1})".format(
@@ -337,7 +407,12 @@ class BrowserMixin(LiveHost):
             return False
 
     def _resolve_browser_item_by_uri(
-        self, uri: str, require_loadable: bool = False, max_depth: int = 10
+        self,
+        uri: str,
+        require_loadable: bool = False,
+        max_depth: int = 10,
+        *,
+        budget: Optional[_BrowserSearchBudget] = None,
     ) -> LiveObject:
         if not uri:
             raise ValueError("browser URI is required")
@@ -347,10 +422,13 @@ class BrowserMixin(LiveHost):
         cached_item = cache.get(uri)
         if cached_item is not None:
             if self._cached_browser_item_is_valid(cached_item, uri, require_loadable):
+                if budget is not None and budget.expired():
+                    raise BrowserSearchExhausted("Browser search exceeded its time budget")
                 return cached_item
             self._evict_browser_uri_cache_entry(uri)
 
-        budget = _BrowserSearchBudget()
+        if budget is None:
+            budget = _BrowserSearchBudget()
         item = self._find_browser_item_by_uri(browser, uri, max_depth=max_depth, budget=budget)
         if not item:
             if budget.exhausted:
@@ -358,14 +436,14 @@ class BrowserMixin(LiveHost):
                 # to try a different URI; this one has to say the search itself was cut off,
                 # or the caller re-sends the same request and queues a second freeze behind
                 # the first -- exactly what happened on 2026-08-29.
-                raise ValueError(
+                raise BrowserSearchExhausted(
                     "Browser search for URI '{0}' was stopped after its budget "
                     "({1:.0f}s / {2} items) without finding a match. Live runs this search on "
                     "its main thread, so it is cut off rather than left to freeze the UI. This "
                     "usually means the URI is a search expression rather than a real item URI: "
                     "use browser_navigation get_items_at_path to locate the item, then load the "
                     "exact uri that listing reports.".format(
-                        uri, BROWSER_SEARCH_MAX_SECONDS, BROWSER_SEARCH_MAX_NODES
+                        uri, budget.max_seconds, budget.max_nodes
                     )
                 )
             raise ValueError("Browser item with URI '{0}' not found".format(uri))
@@ -396,26 +474,11 @@ class BrowserMixin(LiveHost):
         need to tell "no such item" apart from "search cut short" pass their own budget and
         read `budget.exhausted` afterwards.
         """
-        if budget is None:
-            budget = _BrowserSearchBudget()
-        try:
-            if current_depth > max_depth or not budget.spend():
-                return None
-
-            # Check if this item has the URI we're looking for
-            if hasattr(browser_or_item, "uri") and browser_or_item.uri == uri:
-                return browser_or_item
-
-            for child in _search_children(browser_or_item, uri):
-                result = self._find_browser_item_by_uri(
-                    child, uri, max_depth, current_depth + 1, budget
-                )
-                if result:
-                    return result
-                if budget.exhausted:
-                    return None
-            return None
-
-        except LIVE_API_ERRORS as e:
-            self.log_message("Error finding browser item by URI: {0}".format(str(e)))
-            return None
+        return _search_browser(
+            browser_or_item,
+            lambda item: getattr(item, "uri", None) == uri,
+            categories=_ordered_root_categories(uri),
+            budget=budget or _BrowserSearchBudget(),
+            max_depth=max_depth - current_depth,
+            log=self.log_message,
+        )

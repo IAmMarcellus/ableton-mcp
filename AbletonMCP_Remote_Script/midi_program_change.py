@@ -5,6 +5,7 @@ import socket
 import time
 from typing import Iterator, List, Optional, Tuple, Union
 
+from .browser import BrowserSearchExhausted, find_helper_item, helper_search_budget
 from .host import LIVE_API_ERRORS, BrowserClient, LiveObject, Payload
 from .utils import get_track_by_index
 
@@ -125,42 +126,6 @@ class MidiProgramChangeMixin(BrowserClient):
             "class_name": getattr(device, "class_name", ""),
         }
 
-    def _find_program_change_browser_item(
-        self, browser_or_item: LiveObject, max_depth: int = 12, current_depth: int = 0
-    ) -> LiveObject:
-        try:
-            if current_depth > max_depth:
-                return None
-
-            item_name = getattr(browser_or_item, "name", "")
-            if (
-                item_name
-                and self._is_program_change_helper_name(item_name)
-                and getattr(browser_or_item, "is_loadable", False)
-            ):
-                return browser_or_item
-
-            if hasattr(browser_or_item, "children") and browser_or_item.children:
-                for child in browser_or_item.children:
-                    result = self._find_program_change_browser_item(
-                        child, max_depth, current_depth + 1
-                    )
-                    if result:
-                        return result
-
-            for attr in ["midi_effects", "places", "user_library", "packs"]:
-                if hasattr(browser_or_item, attr):
-                    result = self._find_program_change_browser_item(
-                        getattr(browser_or_item, attr),
-                        max_depth,
-                        current_depth + 1,
-                    )
-                    if result:
-                        return result
-        except LIVE_API_ERRORS as e:
-            self.log_message("Error searching Program Change helper by name: " + str(e))
-        return None
-
     def _send_program_change_helper_command(
         self,
         payload: Payload,
@@ -270,7 +235,14 @@ class MidiProgramChangeMixin(BrowserClient):
         self, track: LiveObject, target_device: LiveObject
     ) -> Optional[str]:
         app = self.application()
-        item = self._find_program_change_browser_item(app.browser)
+        budget = helper_search_budget()
+        item = find_helper_item(
+            app.browser,
+            self._is_program_change_helper_name,
+            category="midi_effects",
+            budget=budget,
+            log=self.log_message,
+        )
         if not item:
             return "Could not find AbletonMCP Program Change in Live's browser"
 
@@ -287,11 +259,13 @@ class MidiProgramChangeMixin(BrowserClient):
 
         try:
             track_index = list(self._song.tracks).index(track)
-            self._load_browser_item(track_index, PROGRAM_CHANGE_HELPER_BROWSER_URI)
+            self._load_browser_item(track_index, PROGRAM_CHANGE_HELPER_BROWSER_URI, budget=budget)
             time.sleep(0.2)
             _, loaded = self._find_program_change_device_on_track(track)
             if loaded is not None:
                 return None
+        except BrowserSearchExhausted:
+            raise
         except LIVE_API_ERRORS as uri_error:
             return "Could not load AbletonMCP Program Change helper from URI: " + str(uri_error)
 
@@ -370,7 +344,6 @@ class MidiProgramChangeMixin(BrowserClient):
         warnings = []
         track_index = int(params.get("track_index", 0))
         target_device_index = int(params.get("target_device_index", params.get("device_index", -1)))
-        helper_port = params.get("helper_port", DEFAULT_PROGRAM_CHANGE_HELPER_PORT)
         load_if_missing = bool(params.get("load_if_missing", True))
         force_reload = bool(params.get("force_reload", params.get("reload_helper", False)))
         loaded_helper = False
@@ -421,6 +394,12 @@ class MidiProgramChangeMixin(BrowserClient):
                 warnings,
             )
 
+        details = {
+            "track_name": track.name,
+            "target_device": self._program_change_device_info(target_device_index, target_device),
+            "bridge_device_index": bridge_index,
+            "bridge_device": self._program_change_device_info(bridge_index, bridge_device),
+        }
         if loaded_helper:
             result = self._midi_program_change_setup_required(
                 track_index,
@@ -428,19 +407,28 @@ class MidiProgramChangeMixin(BrowserClient):
                 "AbletonMCP Program Change helper is loaded before the target device and is initializing. Retry the command.",
                 warnings,
             )
-            result.update(
-                {
-                    "track_name": track.name,
-                    "target_device": self._program_change_device_info(
-                        target_device_index, target_device
-                    ),
-                    "bridge_device_index": bridge_index,
-                    "bridge_device": self._program_change_device_info(bridge_index, bridge_device),
-                    "helper_ready": False,
-                }
-            )
+            result.update(details)
+            result["helper_ready"] = False
             return result
 
+        return self._ready_bridge_status(
+            params,
+            details,
+            track_index=track_index,
+            target_device_index=target_device_index,
+            warnings=warnings,
+        )
+
+    def _ready_bridge_status(
+        self,
+        params: Payload,
+        details: Payload,
+        *,
+        track_index: int,
+        target_device_index: int,
+        warnings: List[str],
+    ) -> Payload:
+        helper_port = params.get("helper_port", DEFAULT_PROGRAM_CHANGE_HELPER_PORT)
         try:
             helper_response = self._send_program_change_helper_status(
                 helper_port=helper_port,
@@ -459,11 +447,8 @@ class MidiProgramChangeMixin(BrowserClient):
         return {
             "status": "ok",
             "track_index": track_index,
-            "track_name": track.name,
             "target_device_index": target_device_index,
-            "target_device": self._program_change_device_info(target_device_index, target_device),
-            "bridge_device_index": bridge_index,
-            "bridge_device": self._program_change_device_info(bridge_index, bridge_device),
+            **details,
             "helper_port": helper_port,
             "helper_response": helper_response,
             "warnings": warnings,
