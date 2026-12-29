@@ -1,30 +1,7 @@
-import importlib.util
-import pathlib
-import sys
 import types
 
-
-REMOTE_SCRIPT_DIR = pathlib.Path(__file__).resolve().parents[1] / "AbletonMCP_Remote_Script"
-package = types.ModuleType("AbletonMCP_Remote_Script")
-package.__path__ = [str(REMOTE_SCRIPT_DIR)]
-sys.modules.setdefault("AbletonMCP_Remote_Script", package)
-sys.modules.setdefault("Live", types.ModuleType("Live"))
-
-
-def load_remote_module(name):
-    spec = importlib.util.spec_from_file_location(
-        "AbletonMCP_Remote_Script.{0}".format(name),
-        REMOTE_SCRIPT_DIR / "{0}.py".format(name),
-    )
-    module = importlib.util.module_from_spec(spec)
-    sys.modules["AbletonMCP_Remote_Script.{0}".format(name)] = module
-    assert spec and spec.loader
-    spec.loader.exec_module(module)
-    return module
-
-
-DrumRackMixin = load_remote_module("drum_rack").DrumRackMixin
-TrackMixin = load_remote_module("track").TrackMixin
+from AbletonMCP_Remote_Script.drum_rack import DrumRackMixin
+from AbletonMCP_Remote_Script.track import TrackMixin
 
 
 class FakeDevice:
@@ -183,10 +160,12 @@ def test_drum_rack_inspect_reports_error_for_rack_without_populated_pads():
 
 
 def test_drum_rack_inspect_reports_populated_pad_count():
-    rack = FakeDrumRack([
-        FakePad(36, [FakeChain([FakeDevice()])]),
-        FakePad(38, []),
-    ])
+    rack = FakeDrumRack(
+        [
+            FakePad(36, [FakeChain([FakeDevice()])]),
+            FakePad(38, []),
+        ]
+    )
 
     result = FakeDrumRackScript(rack)._inspect_drum_rack(0, 0, include_empty=True)
 
@@ -197,10 +176,12 @@ def test_drum_rack_inspect_reports_populated_pad_count():
 
 
 def test_track_info_includes_drum_rack_populated_pad_count():
-    rack = FakeDrumRack([
-        FakePad(36, [FakeChain([FakeDevice()])]),
-        FakePad(38, []),
-    ])
+    rack = FakeDrumRack(
+        [
+            FakePad(36, [FakeChain([FakeDevice()])]),
+            FakePad(38, []),
+        ]
+    )
 
     result = FakeTrackScript(FakeTrack([rack]))._get_track_info(0)
 
@@ -213,9 +194,9 @@ def test_drum_rack_update_reports_top_level_side_effect_without_deleting_rack():
     rack = FakeDrumRack([FakePad(36, [])])
     script = FakeDrumRackScript(rack, side_effect="append_top_level")
 
-    result = script._update_drum_rack_pads(0, 0, [
-        {"type": "set", "note": 36, "uri": "query:Synths#DS%20Kick"}
-    ])
+    result = script._update_drum_rack_pads(
+        0, 0, [{"type": "set", "note": 36, "uri": "query:Synths#DS%20Kick"}]
+    )
 
     operation = result["operations"][0]
     assert result["status"] == "error"
@@ -230,9 +211,9 @@ def test_drum_rack_update_reports_replaced_rack_side_effect_without_raising():
     rack = FakeDrumRack([FakePad(36, [])])
     script = FakeDrumRackScript(rack, side_effect="replace_rack")
 
-    result = script._update_drum_rack_pads(0, 0, [
-        {"type": "set", "note": 36, "uri": "query:Synths#DS%20Kick"}
-    ])
+    result = script._update_drum_rack_pads(
+        0, 0, [{"type": "set", "note": 36, "uri": "query:Synths#DS%20Kick"}]
+    )
 
     operation = result["operations"][0]
     assert result["status"] == "error"

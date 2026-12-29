@@ -1,16 +1,4 @@
-from pathlib import Path
-import sys
-import types
-
 import pytest
-
-
-package_module = types.ModuleType("AbletonMCP_Remote_Script")
-package_module.__path__ = [
-    str(Path(__file__).resolve().parents[1] / "AbletonMCP_Remote_Script")
-]
-sys.modules.setdefault("AbletonMCP_Remote_Script", package_module)
-sys.modules.setdefault("Live", types.ModuleType("Live"))
 
 from AbletonMCP_Remote_Script.midi_program_change import MidiProgramChangeMixin
 
@@ -81,11 +69,13 @@ def test_ensure_program_change_bridge_finds_helper_before_target():
     helper = FakeDevice("AbletonMCP Program Change", "MaxMidiEffect")
     serum = FakeDevice("Serum 2")
 
-    result = FakeScript([helper, serum])._ensure_midi_program_change_bridge({
-        "track_index": 0,
-        "target_device_index": 1,
-        "load_if_missing": False,
-    })
+    result = FakeScript([helper, serum])._ensure_midi_program_change_bridge(
+        {
+            "track_index": 0,
+            "target_device_index": 1,
+            "load_if_missing": False,
+        }
+    )
 
     assert result["status"] == "ok"
     assert result["bridge_device_index"] == 0
@@ -97,10 +87,12 @@ def test_ensure_program_change_bridge_reports_initializing_after_load():
     serum = FakeDevice("Serum 2")
     script = LoadingFakeScript([serum], status_failures=1, replace_target=True)
 
-    result = script._ensure_midi_program_change_bridge({
-        "track_index": 0,
-        "target_device_index": 0,
-    })
+    result = script._ensure_midi_program_change_bridge(
+        {
+            "track_index": 0,
+            "target_device_index": 0,
+        }
+    )
 
     assert result["status"] == "setup_required"
     assert result["helper_ready"] is False
@@ -115,11 +107,13 @@ def test_ensure_program_change_bridge_can_reload_existing_helper():
     serum = FakeDevice("Serum 2")
     script = ReloadingFakeScript([helper, serum])
 
-    result = script._ensure_midi_program_change_bridge({
-        "track_index": 0,
-        "target_device_index": 1,
-        "force_reload": True,
-    })
+    result = script._ensure_midi_program_change_bridge(
+        {
+            "track_index": 0,
+            "target_device_index": 1,
+            "force_reload": True,
+        }
+    )
 
     assert result["status"] == "setup_required"
     assert result["bridge_device_index"] == 0
@@ -136,15 +130,17 @@ def test_send_program_change_uses_public_values():
     serum = FakeDevice("Serum 2")
     script = FakeScript([helper, serum])
 
-    result = script._send_midi_program_change({
-        "track_index": 0,
-        "target_device_index": 1,
-        "bank": 1,
-        "sub_bank": None,
-        "program": 8,
-        "channel": 1,
-        "load_if_missing": False,
-    })
+    result = script._send_midi_program_change(
+        {
+            "track_index": 0,
+            "target_device_index": 1,
+            "bank": 1,
+            "sub_bank": None,
+            "program": 8,
+            "channel": 1,
+            "load_if_missing": False,
+        }
+    )
 
     assert result["status"] == "sent"
     assert result["requested_program_change"] == {
@@ -166,11 +162,13 @@ def test_program_change_bridge_requires_helper_before_target():
     serum = FakeDevice("Serum 2")
     helper = FakeDevice("AbletonMCP Program Change", "MaxMidiEffect")
 
-    result = FakeScript([serum, helper])._ensure_midi_program_change_bridge({
-        "track_index": 0,
-        "target_device_index": 0,
-        "load_if_missing": False,
-    })
+    result = FakeScript([serum, helper])._ensure_midi_program_change_bridge(
+        {
+            "track_index": 0,
+            "target_device_index": 0,
+            "load_if_missing": False,
+        }
+    )
 
     assert result["status"] == "setup_required"
     assert "before the target device" in result["message"]
@@ -181,9 +179,11 @@ def test_send_program_change_rejects_invalid_values():
     serum = FakeDevice("Serum 2")
 
     with pytest.raises(ValueError, match="channel"):
-        FakeScript([helper, serum])._send_midi_program_change({
-            "track_index": 0,
-            "target_device_index": 1,
-            "program": 8,
-            "channel": 17,
-        })
+        FakeScript([helper, serum])._send_midi_program_change(
+            {
+                "track_index": 0,
+                "target_device_index": 1,
+                "program": 8,
+                "channel": 17,
+            }
+        )

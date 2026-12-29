@@ -1,16 +1,6 @@
-from pathlib import Path
-import sys
 import types
 
 import pytest
-
-
-package_module = types.ModuleType("AbletonMCP_Remote_Script")
-package_module.__path__ = [
-    str(Path(__file__).resolve().parents[1] / "AbletonMCP_Remote_Script")
-]
-sys.modules.setdefault("AbletonMCP_Remote_Script", package_module)
-sys.modules.setdefault("Live", types.ModuleType("Live"))
 
 from AbletonMCP_Remote_Script.track import TrackMixin
 

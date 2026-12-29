@@ -1,37 +1,40 @@
 # Audio capture functionality for AbletonMCP Remote Script
-from __future__ import absolute_import, print_function, unicode_literals
 
 import json
 import os
 import socket
 import time
 import traceback
+from typing import Dict, Iterator, List, Optional, Tuple, Union
 
+from .host import LIVE_API_ERRORS, LiveHost, LiveObject, Payload
 from .utils import get_track_by_index
-
 
 HELPER_DEVICE_NAME = "AbletonMCP Audio Capture"
 HELPER_DEVICE_FILE_STEM = "AbletonMCP_AudioCapture"
 DEFAULT_HELPER_PORT = 9878
 
 
-class AudioCaptureMixin:
+class AudioCaptureMixin(LiveHost):
     """Mixin class containing rendered-audio capture helpers."""
 
-    def _get_audio_capture_states(self):
+    def _get_audio_capture_states(self) -> Dict[str, Payload]:
         if not hasattr(self, "_audio_capture_states"):
             self._audio_capture_states = {}
         return self._audio_capture_states
 
-    def _is_audio_capture_helper_name(self, name):
+    def _is_audio_capture_helper_name(self, name: str) -> bool:
         normalized = (name or "").lower().replace("_", " ").replace("-", " ")
-        return HELPER_DEVICE_NAME.lower() in normalized or HELPER_DEVICE_FILE_STEM.lower() in (name or "").lower()
+        return (
+            HELPER_DEVICE_NAME.lower() in normalized
+            or HELPER_DEVICE_FILE_STEM.lower() in (name or "").lower()
+        )
 
-    def _iter_audio_capture_devices(self):
+    def _iter_audio_capture_devices(self) -> Iterator[Tuple[str, LiveObject, int, LiveObject]]:
         tracks = (
-            [("track", track) for track in self._song.tracks] +
-            [("return", track) for track in self._song.return_tracks] +
-            [("master", self._song.master_track)]
+            [("track", track) for track in self._song.tracks]
+            + [("return", track) for track in self._song.return_tracks]
+            + [("master", self._song.master_track)]
         )
         for track_type, track in tracks:
             for device_index, device in enumerate(track.devices):
@@ -39,39 +42,43 @@ class AudioCaptureMixin:
                 if self._is_audio_capture_helper_name(device_name):
                     yield track_type, track, device_index, device
 
-    def _find_audio_capture_devices(self):
+    def _find_audio_capture_devices(self) -> List[Payload]:
         devices = []
         for track_type, track, device_index, device in self._iter_audio_capture_devices():
-            devices.append({
-                "track_type": track_type,
-                "track_name": track.name,
-                "device_index": device_index,
-                "device_name": getattr(device, "name", ""),
-                "class_name": getattr(device, "class_name", ""),
-            })
+            devices.append(
+                {
+                    "track_type": track_type,
+                    "track_name": track.name,
+                    "device_index": device_index,
+                    "device_name": getattr(device, "name", ""),
+                    "class_name": getattr(device, "class_name", ""),
+                }
+            )
         return devices
 
-    def _find_audio_capture_device_on_track(self, track):
+    def _find_audio_capture_device_on_track(self, track: LiveObject) -> LiveObject:
         for device in track.devices:
             device_name = getattr(device, "name", "")
             if self._is_audio_capture_helper_name(device_name):
                 return device
         return None
 
-    def _delete_audio_capture_device(self, track, device_index, device):
+    def _delete_audio_capture_device(
+        self, track: LiveObject, device_index: int, device: LiveObject
+    ) -> None:
         errors = []
         for device_ref in [device, device_index]:
             try:
                 track.delete_device(device_ref)
                 return
-            except Exception as e:
+            except LIVE_API_ERRORS as e:
                 errors.append(str(e))
         raise RuntimeError("Could not delete existing audio capture helper: " + "; ".join(errors))
 
-    def _remove_audio_capture_helpers(self):
+    def _remove_audio_capture_helpers(self) -> List[str]:
         removed = []
         helpers = list(self._iter_audio_capture_devices())
-        for track_type, track, device_index, device in reversed(helpers):
+        for _track_type, track, device_index, device in reversed(helpers):
             device_name = getattr(device, "name", HELPER_DEVICE_NAME)
             self._delete_audio_capture_device(track, device_index, device)
             removed.append("{0} on {1}".format(device_name, track.name))
@@ -79,31 +86,47 @@ class AudioCaptureMixin:
             time.sleep(0.5)
         return removed
 
-    def _find_browser_item_by_name(self, browser_or_item, name, max_depth=12, current_depth=0):
+    def _find_browser_item_by_name(
+        self, browser_or_item: LiveObject, name: str, max_depth: int = 12, current_depth: int = 0
+    ) -> LiveObject:
         try:
             if current_depth > max_depth:
                 return None
 
             item_name = getattr(browser_or_item, "name", "")
-            if item_name and self._is_audio_capture_helper_name(item_name) and getattr(browser_or_item, "is_loadable", False):
+            if (
+                item_name
+                and self._is_audio_capture_helper_name(item_name)
+                and getattr(browser_or_item, "is_loadable", False)
+            ):
                 return browser_or_item
 
             if hasattr(browser_or_item, "children") and browser_or_item.children:
                 for child in browser_or_item.children:
-                    result = self._find_browser_item_by_name(child, name, max_depth, current_depth + 1)
+                    result = self._find_browser_item_by_name(
+                        child, name, max_depth, current_depth + 1
+                    )
                     if result:
                         return result
 
             for attr in ["audio_effects", "places", "user_library", "packs"]:
                 if hasattr(browser_or_item, attr):
-                    result = self._find_browser_item_by_name(getattr(browser_or_item, attr), name, max_depth, current_depth + 1)
+                    result = self._find_browser_item_by_name(
+                        getattr(browser_or_item, attr), name, max_depth, current_depth + 1
+                    )
                     if result:
                         return result
-        except Exception as e:
+        except LIVE_API_ERRORS as e:
             self.log_message("Error searching browser item by name: " + str(e))
         return None
 
-    def _ensure_audio_capture_helper(self, track, helper_port=DEFAULT_HELPER_PORT, relocate=True, load_if_missing=True):
+    def _ensure_audio_capture_helper(
+        self,
+        track: LiveObject,
+        helper_port: Union[str, int] = DEFAULT_HELPER_PORT,
+        relocate: bool = True,
+        load_if_missing: bool = True,
+    ) -> Tuple[LiveObject, List[str]]:
         existing = self._find_audio_capture_device_on_track(track)
         warnings = []
         if existing:
@@ -123,10 +146,12 @@ class AudioCaptureMixin:
                     "Move the helper to the target track/master for this capture, or remove the other helper first."
                 )
             removed = self._remove_audio_capture_helpers()
-            warnings.append("Moved audio capture helper to {0}; removed existing helper from {1}".format(
-                track.name,
-                ", ".join(removed),
-            ))
+            warnings.append(
+                "Moved audio capture helper to {0}; removed existing helper from {1}".format(
+                    track.name,
+                    ", ".join(removed),
+                )
+            )
 
         if not load_if_missing:
             raise RuntimeError(
@@ -144,10 +169,12 @@ class AudioCaptureMixin:
                 loaded = self._find_audio_capture_device_on_track(track)
                 if loaded:
                     return loaded, warnings
-                warnings.append("Attempted to load helper from browser, but it was not found on the target track afterward")
+                warnings.append(
+                    "Attempted to load helper from browser, but it was not found on the target track afterward"
+                )
             else:
                 warnings.append("Could not find AbletonMCP Audio Capture in Live's browser")
-        except Exception as e:
+        except LIVE_API_ERRORS as e:
             warnings.append("Helper auto-load failed: " + str(e))
 
         raise RuntimeError(
@@ -156,7 +183,12 @@ class AudioCaptureMixin:
             + "; ".join(warnings)
         )
 
-    def _send_audio_capture_helper_command(self, payload, helper_port=DEFAULT_HELPER_PORT, timeout=1.0):
+    def _send_audio_capture_helper_command(
+        self,
+        payload: Payload,
+        helper_port: Union[str, int] = DEFAULT_HELPER_PORT,
+        timeout: float = 1.0,
+    ) -> Payload:
         request_sock = None
         reply_sock = None
         try:
@@ -170,28 +202,38 @@ class AudioCaptureMixin:
             payload["reply_port"] = reply_port
 
             request_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            request_sock.sendto(json.dumps(payload).encode("utf-8"), ("127.0.0.1", int(helper_port)))
+            request_sock.sendto(
+                json.dumps(payload).encode("utf-8"), ("127.0.0.1", int(helper_port))
+            )
 
             data, _addr = reply_sock.recvfrom(8192)
             response = json.loads(data.decode("utf-8"))
+            if not isinstance(response, dict):
+                raise ValueError("Expected a JSON object from the helper")
             if response.get("status") == "error":
-                raise RuntimeError(response.get("message", "Audio capture helper returned an error"))
+                raise RuntimeError(
+                    response.get("message", "Audio capture helper returned an error")
+                )
             return response
         except Exception as e:
-            raise RuntimeError("Audio capture helper did not respond on port {0}: {1}".format(helper_port, str(e)))
+            raise RuntimeError(
+                "Audio capture helper did not respond on port {0}: {1}".format(helper_port, str(e))
+            ) from e
         finally:
             try:
                 if request_sock:
                     request_sock.close()
-            except Exception:
+            except OSError:
                 pass
             try:
                 if reply_sock:
                     reply_sock.close()
-            except Exception:
+            except OSError:
                 pass
 
-    def _get_audio_capture_duration_beats(self, scope, track, clip_index, duration_beats):
+    def _get_audio_capture_duration_beats(
+        self, scope: str, track: LiveObject, clip_index: int, duration_beats: Optional[float]
+    ) -> float:
         if duration_beats is not None:
             return float(duration_beats)
 
@@ -209,7 +251,7 @@ class AudioCaptureMixin:
         song_length = float(getattr(self._song, "song_length", 16.0) or 16.0)
         return min(song_length, 16.0)
 
-    def _get_audio_capture_context(self, params):
+    def _get_audio_capture_context(self, params: Payload) -> Payload:
         scope = params.get("scope", "master")
         record_scope = params.get("record_scope", "master")
 
@@ -243,7 +285,7 @@ class AudioCaptureMixin:
             "clip_index": clip_index,
         }
 
-    def _audio_capture_status(self, params=None):
+    def _audio_capture_status(self, params: Optional[Payload] = None) -> Payload:
         params = params or {}
         devices = self._find_audio_capture_devices()
         helper_port = int(params.get("helper_port", DEFAULT_HELPER_PORT))
@@ -259,7 +301,7 @@ class AudioCaptureMixin:
                     helper_port=helper_port,
                     timeout=1.0,
                 )
-            except Exception as e:
+            except RuntimeError as e:
                 helper_error = str(e)
 
         return {
@@ -271,7 +313,7 @@ class AudioCaptureMixin:
             "helper_error": helper_error,
         }
 
-    def _prepare_audio_capture(self, params):
+    def _prepare_audio_capture(self, params: Payload) -> Payload:
         helper_port = int(params.get("helper_port", DEFAULT_HELPER_PORT))
         context = self._get_audio_capture_context(params)
         helper_device, warnings = self._ensure_audio_capture_helper(
@@ -294,7 +336,7 @@ class AudioCaptureMixin:
             "warnings": warnings,
         }
 
-    def _start_audio_capture(self, params):
+    def _start_audio_capture(self, params: Payload) -> Payload:
         states = self._get_audio_capture_states()
         capture_id = params.get("capture_id")
         file_path = params.get("file_path")
@@ -365,7 +407,7 @@ class AudioCaptureMixin:
                     helper_port=helper_port,
                     timeout=0.5,
                 )
-            except Exception:
+            except RuntimeError:
                 pass
             raise
 
@@ -390,21 +432,21 @@ class AudioCaptureMixin:
             "warnings": warnings,
         }
 
-    def _finish_audio_capture(self, params):
+    def _finish_audio_capture(self, params: Payload) -> Payload:
         states = self._get_audio_capture_states()
         capture_id = params.get("capture_id")
         helper_port = int(params.get("helper_port", DEFAULT_HELPER_PORT))
         warnings = []
-        restore = {}
+        restore: Payload = {}
 
-        state = states.pop(capture_id, None)
+        state = states.pop(capture_id, None) if capture_id is not None else None
         try:
             self._send_audio_capture_helper_command(
                 {"action": "stop", "capture_id": capture_id},
                 helper_port=helper_port,
                 timeout=1.0,
             )
-        except Exception as e:
+        except RuntimeError as e:
             warnings.append("Helper stop failed: " + str(e))
 
         if not state:
@@ -416,7 +458,9 @@ class AudioCaptureMixin:
             if previous_state.get("scope") == "session_clip":
                 track = get_track_by_index(self._song, previous_state.get("track_index", 0))
                 clip_index = previous_state.get("clip_index", 0)
-                if not previous_state.get("clip_was_playing") and 0 <= clip_index < len(track.clip_slots):
+                if not previous_state.get("clip_was_playing") and 0 <= clip_index < len(
+                    track.clip_slots
+                ):
                     if track.clip_slots[clip_index].has_clip:
                         track.clip_slots[clip_index].clip.stop()
                         restore["clip_stopped"] = True
@@ -425,10 +469,13 @@ class AudioCaptureMixin:
                 self._song.stop_playing()
                 restore["transport_stopped"] = True
 
-            if not previous_state.get("was_playing") and previous_state.get("song_time") is not None:
+            if (
+                not previous_state.get("was_playing")
+                and previous_state.get("song_time") is not None
+            ):
                 self._song.current_song_time = previous_state.get("song_time")
                 restore["song_time"] = previous_state.get("song_time")
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - report partial restoration even if Live fails
             warnings.append("State restore failed: " + str(e))
             self.log_message("Audio capture restore failed: " + traceback.format_exc())
 

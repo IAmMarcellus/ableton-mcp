@@ -1,18 +1,9 @@
-import importlib.util
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-
-ROOT = Path(__file__).resolve().parents[1]
-BROWSER_PATH = ROOT / "AbletonMCP_Remote_Script" / "browser.py"
-
-
-spec = importlib.util.spec_from_file_location("remote_script_browser", BROWSER_PATH)
-browser_module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(browser_module)
-BrowserMixin = browser_module.BrowserMixin
+from AbletonMCP_Remote_Script import browser as browser_module
+from AbletonMCP_Remote_Script.browser import BrowserMixin
 
 
 class FakeBrowserItem:
@@ -60,7 +51,10 @@ def test_resolve_browser_item_by_uri_evicts_stale_cached_item():
     harness = BrowserHarness(browser)
     harness._browser_uri_cache["query:Drums#Kick"] = stale_item
 
-    assert harness._resolve_browser_item_by_uri("query:Drums#Kick", require_loadable=True) is fresh_item
+    assert (
+        harness._resolve_browser_item_by_uri("query:Drums#Kick", require_loadable=True)
+        is fresh_item
+    )
     assert harness._browser_uri_cache["query:Drums#Kick"] is fresh_item
 
 
@@ -77,17 +71,19 @@ def test_resolve_browser_item_by_uri_rejects_non_loadable_items_when_required():
 
 def _deep_tree(depth, breadth, uri_prefix="query:Drums#Filler"):
     """A tree with no matching URI, so any search of it is exhaustive."""
+
     def build(level):
         if level == 0:
             return []
         return [
             FakeBrowserItem(
-                "{0}-{1}-{2}".format(uri_prefix, level, index),
-                "{0}:{1}:{2}".format(uri_prefix, level, index),
+                f"{uri_prefix}-{level}-{index}",
+                f"{uri_prefix}:{level}:{index}",
                 children=build(level - 1),
             )
             for index in range(breadth)
         ]
+
     return SimpleNamespace(children=build(depth))
 
 
@@ -107,9 +103,7 @@ def test_a_search_that_matches_nothing_is_cut_off_rather_than_walking_forever(mo
     harness = BrowserHarness(_deep_tree(depth=4, breadth=6))
 
     with pytest.raises(ValueError, match="was stopped after its budget"):
-        harness._resolve_browser_item_by_uri(
-            "query:Audio Effects#Delay", require_loadable=True
-        )
+        harness._resolve_browser_item_by_uri("query:Audio Effects#Delay", require_loadable=True)
 
 
 def test_the_wall_clock_stops_a_search_even_when_nodes_remain(monkeypatch):
@@ -130,9 +124,10 @@ def test_the_node_budget_is_what_stops_it_and_it_stops_promptly():
     budget = browser_module._BrowserSearchBudget(max_nodes=25)
     harness = BrowserHarness(_deep_tree(depth=5, breadth=5))
 
-    assert harness._find_browser_item_by_uri(
-        harness.browser, "query:Nothing#Matches", budget=budget
-    ) is None
+    assert (
+        harness._find_browser_item_by_uri(harness.browser, "query:Nothing#Matches", budget=budget)
+        is None
+    )
     assert budget.exhausted
     # Bounded by the budget, not merely by the tree running out: a 5x5 tree holds far more
     # nodes than 25, so an unbounded walk would have visited all of them.
@@ -146,7 +141,9 @@ def test_an_ordinary_miss_still_reports_not_found_not_a_budget_stop():
     the search itself was cut off. Collapsing them is what makes a caller re-send the same
     request and queue a second freeze behind the first.
     """
-    harness = BrowserHarness(SimpleNamespace(children=[FakeBrowserItem("Kick", "query:Drums#Kick")]))
+    harness = BrowserHarness(
+        SimpleNamespace(children=[FakeBrowserItem("Kick", "query:Drums#Kick")])
+    )
 
     with pytest.raises(ValueError, match="not found"):
         harness._resolve_browser_item_by_uri("query:Drums#Missing")
@@ -159,9 +156,9 @@ def test_the_named_category_is_searched_before_the_others():
     full first -- three unrelated trees, paid for on Live's main thread, before the search
     reaches the one the URI actually names.
     """
-    assert browser_module._ordered_root_categories(
-        "query:Audio%20Effects#Delay"
-    )[0] == "audio_effects"
+    assert (
+        browser_module._ordered_root_categories("query:Audio%20Effects#Delay")[0] == "audio_effects"
+    )
     assert browser_module._ordered_root_categories("query:Sounds#Bass:FileId_1")[0] == "sounds"
     # Every root still gets searched, just in a better order.
     assert sorted(browser_module._ordered_root_categories("query:Audio Effects#Delay")) == sorted(
@@ -169,12 +166,14 @@ def test_the_named_category_is_searched_before_the_others():
     )
     # A URI naming nothing recognisable, and a non-query URI, both keep the plain order --
     # so no existing lookup changes behaviour.
-    assert browser_module._ordered_root_categories(
-        "query:Nonsense#X"
-    ) == browser_module._BROWSER_ROOT_CATEGORIES
-    assert browser_module._ordered_root_categories(
-        "userfolder:Foo"
-    ) == browser_module._BROWSER_ROOT_CATEGORIES
+    assert (
+        browser_module._ordered_root_categories("query:Nonsense#X")
+        == browser_module._BROWSER_ROOT_CATEGORIES
+    )
+    assert (
+        browser_module._ordered_root_categories("userfolder:Foo")
+        == browser_module._BROWSER_ROOT_CATEGORIES
+    )
 
 
 def test_a_hit_short_circuits_and_leaves_the_budget_unspent():
@@ -183,7 +182,8 @@ def test_a_hit_short_circuits_and_leaves_the_budget_unspent():
     harness = BrowserHarness(SimpleNamespace(children=[item]))
     budget = browser_module._BrowserSearchBudget()
 
-    assert harness._find_browser_item_by_uri(
-        harness.browser, "query:Drums#Kick", budget=budget
-    ) is item
+    assert (
+        harness._find_browser_item_by_uri(harness.browser, "query:Drums#Kick", budget=budget)
+        is item
+    )
     assert not budget.exhausted

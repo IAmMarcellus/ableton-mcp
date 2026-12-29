@@ -1,20 +1,4 @@
 import pytest
-from pathlib import Path
-import sys
-import types
-
-
-package_module = types.ModuleType("AbletonMCP_Remote_Script")
-package_module.__path__ = [
-    str(Path(__file__).resolve().parents[1] / "AbletonMCP_Remote_Script")
-]
-framework_module = types.ModuleType("_Framework")
-control_surface_module = types.ModuleType("_Framework.ControlSurface")
-control_surface_module.ControlSurface = object
-sys.modules.setdefault("AbletonMCP_Remote_Script", package_module)
-sys.modules.setdefault("_Framework", framework_module)
-sys.modules.setdefault("_Framework.ControlSurface", control_surface_module)
-sys.modules.setdefault("Live", types.ModuleType("Live"))
 
 from AbletonMCP_Remote_Script.device import DeviceMixin
 

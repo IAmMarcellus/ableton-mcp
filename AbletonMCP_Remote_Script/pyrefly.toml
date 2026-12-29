@@ -1,0 +1,8 @@
+preset = "strict"
+python-version = "3.10"
+project-includes = ["**/*.py"]
+search-path = [".."]
+
+[errors]
+unannotated-return = "error"
+no-any-return = "error"
