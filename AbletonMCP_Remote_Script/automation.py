@@ -1,10 +1,66 @@
-# Automation-related functionality for AbletonMCP Remote Script
+"""Live envelope operations and automation recording."""
+
+import inspect
+import math
 import traceback
-from typing import List, Optional, Tuple
+from typing import Callable, List, Optional, Tuple
 
 from .commands.session_clips import require_clip, slot_at
 from .host import LIVE_API_ERRORS, LiveHost, LiveObject, Payload
 from .utils import get_track_by_index
+
+
+def _point_number(value: object, field: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise ValueError(f"Envelope point {field} must be a finite number")
+    return value
+
+
+def _prepare_points(parameter: LiveObject, points: Optional[List[Payload]]) -> List[Payload]:
+    """Validate a complete replacement without modifying the caller's list."""
+    if not isinstance(points, list):
+        raise ValueError("Envelope points must be a list")
+    prepared: List[Payload] = []
+    for point in points:
+        if not isinstance(point, dict) or "time" not in point or "value" not in point:
+            raise ValueError("Each envelope point must be a dict with 'time' and 'value' keys")
+        _point_number(point["time"], "time")
+        value = _point_number(point["value"], "value")
+        prepared.append({**point, "value": max(parameter.min, min(parameter.max, value))})
+    return prepared
+
+
+def _write_method(
+    envelope: LiveObject, name: str, fallback: Optional[str] = None
+) -> Callable[..., object]:
+    method: object = getattr(envelope, name, None)
+    if method is None and fallback:
+        method = getattr(envelope, fallback, None)
+    if not callable(method):
+        raise RuntimeError(f"Automation envelope does not support {name}")
+    return method
+
+
+def _replace_envelope(envelope: LiveObject, points: List[Payload], *, clip: bool) -> None:
+    """Check all required write operations before erasing any existing data."""
+    if envelope is None:
+        raise RuntimeError("Automation envelope is unavailable")
+    clear = _write_method(envelope, "clear_all", "clear" if clip else None)
+    if not points:
+        clear()
+        return
+    insert = _write_method(envelope, "insert_step", "add_point" if clip else None)
+    try:
+        signature = inspect.signature(insert)
+    except (TypeError, ValueError):
+        # Some embedded extension methods expose no Python call signature.
+        pass
+    else:
+        signature.bind(points[0]["time"], points[0]["value"])
+    points.sort(key=lambda point: point["time"])
+    clear()
+    for point in points:
+        insert(point["time"], point["value"])
 
 
 class AutomationMixin(LiveHost):
@@ -117,77 +173,31 @@ class AutomationMixin(LiveHost):
             self.log_message(traceback.format_exc())
             raise
 
-    def _write_clip_envelope(
-        self, clip: LiveObject, parameter: LiveObject, envelope_points: List[Payload]
-    ) -> None:
-        # Create or update the envelope using correct Ableton Live API
-        try:
-            # Get or create the automation envelope for this parameter
-            if hasattr(clip, "automation_envelope"):
-                envelope = clip.automation_envelope(parameter)
-                if envelope is not None:
-                    # Clear existing automation points
-                    if hasattr(envelope, "clear_all"):
-                        envelope.clear_all()
-                    elif hasattr(envelope, "clear"):
-                        envelope.clear()
-
-                    # Add new automation points
-                    for point in envelope_points:
-                        if hasattr(envelope, "insert_step"):
-                            envelope.insert_step(point["time"], point["value"])
-                        elif hasattr(envelope, "add_point"):
-                            envelope.add_point(point["time"], point["value"])
-        except LIVE_API_ERRORS as envelope_error:
-            # If envelope manipulation fails, log it but don't fail the entire operation
-            self.log_message(f"Warning: Could not set envelope points: {str(envelope_error)}")
-
     def _set_clip_envelope(
         self,
         track_index: int,
         clip_index: int,
         device_name: str,
         parameter_name: str,
-        envelope_points: List[Payload],
+        envelope_points: Optional[List[Payload]],
     ) -> Payload:
         """Set automation envelope points for a parameter within a clip"""
-        try:
-            track = get_track_by_index(self._song, track_index)
-
-            clip = require_clip(slot_at(track, clip_index), f"No clip found at index {clip_index}")
-
-            # Find the device and parameter
-            device, parameter = self._get_device_and_parameter(track, device_name, parameter_name)
-
-            # Validate envelope points
-            if not isinstance(envelope_points, list):
-                raise ValueError("Envelope points must be a list")
-
-            for point in envelope_points:
-                if not isinstance(point, dict) or "time" not in point or "value" not in point:
-                    raise ValueError(
-                        "Each envelope point must be a dict with 'time' and 'value' keys"
-                    )
-
-                # Clamp values to parameter range
-                point["value"] = max(parameter.min, min(parameter.max, point["value"]))
-
-            # Sort points by time
-            envelope_points.sort(key=lambda x: x["time"])
-
-            self._write_clip_envelope(clip, parameter, envelope_points)
-            return {
-                "track_name": track.name,
-                "clip_name": clip.name,
-                "device_name": device.name if hasattr(device, "name") else "mixer",
-                "parameter_name": parameter.name,
-                "points_added": len(envelope_points),
-                "envelope_points": envelope_points,
-            }
-        except Exception as e:
-            self.log_message("Error setting clip envelope: " + str(e))
-            self.log_message(traceback.format_exc())
-            raise
+        track = get_track_by_index(self._song, track_index)
+        clip = require_clip(slot_at(track, clip_index), f"No clip found at index {clip_index}")
+        device, parameter = self._get_device_and_parameter(track, device_name, parameter_name)
+        points = _prepare_points(parameter, envelope_points)
+        lookup = getattr(clip, "automation_envelope", None)
+        if not callable(lookup):
+            raise RuntimeError("Clip automation envelope is unavailable")
+        _replace_envelope(lookup(parameter), points, clip=True)
+        return {
+            "track_name": track.name,
+            "clip_name": clip.name,
+            "device_name": getattr(device, "name", "mixer"),
+            "parameter_name": parameter.name,
+            "points_added": len(points),
+            "envelope_points": points,
+        }
 
     def _clear_clip_envelope(
         self, track_index: int, clip_index: int, device_name: str, parameter_name: str
@@ -263,51 +273,20 @@ class AutomationMixin(LiveHost):
         track_index: int,
         device_name: str,
         parameter_name: str,
-        envelope_points: List[Payload],
+        envelope_points: Optional[List[Payload]],
     ) -> Payload:
         """Set arrangement view automation points for a parameter"""
-        try:
-            track = get_track_by_index(self._song, track_index)
-
-            # Find the device and parameter
-            device, parameter = self._get_device_and_parameter(track, device_name, parameter_name)
-
-            # Validate envelope points
-            if not isinstance(envelope_points, list):
-                raise ValueError("Envelope points must be a list")
-
-            for point in envelope_points:
-                if not isinstance(point, dict) or "time" not in point or "value" not in point:
-                    raise ValueError(
-                        "Each envelope point must be a dict with 'time' and 'value' keys"
-                    )
-
-                # Clamp values to parameter range
-                point["value"] = max(parameter.min, min(parameter.max, point["value"]))
-
-            # Sort points by time
-            envelope_points.sort(key=lambda x: x["time"])
-
-            # Set automation in arrangement view
-            # Note: This requires automation mode to be enabled
-            if hasattr(parameter, "automation_envelope"):
-                envelope = parameter.automation_envelope
-                envelope.clear_all()
-
-                for point in envelope_points:
-                    envelope.insert_step(point["time"], point["value"])
-
-            return {
-                "track_name": track.name,
-                "device_name": device.name if hasattr(device, "name") else "mixer",
-                "parameter_name": parameter.name,
-                "points_added": len(envelope_points),
-                "envelope_points": envelope_points,
-            }
-        except Exception as e:
-            self.log_message("Error setting arrangement automation: " + str(e))
-            self.log_message(traceback.format_exc())
-            raise
+        track = get_track_by_index(self._song, track_index)
+        device, parameter = self._get_device_and_parameter(track, device_name, parameter_name)
+        points = _prepare_points(parameter, envelope_points)
+        _replace_envelope(getattr(parameter, "automation_envelope", None), points, clip=False)
+        return {
+            "track_name": track.name,
+            "device_name": getattr(device, "name", "mixer"),
+            "parameter_name": parameter.name,
+            "points_added": len(points),
+            "envelope_points": points,
+        }
 
     def _clear_arrangement_automation(
         self, track_index: int, device_name: str, parameter_name: str
@@ -400,9 +379,13 @@ class AutomationMixin(LiveHost):
         num_points: int = 10,
     ) -> Payload:
         """Draw a smooth automation curve between two points"""
+        if not isinstance(num_points, int) or num_points < 2:
+            raise ValueError("num_points must be an integer of at least 2")
+        _point_number(start_time, "start_time")
+        _point_number(end_time, "end_time")
+        _point_number(start_value, "start_value")
+        _point_number(end_value, "end_value")
         try:
-            import math
-
             track = get_track_by_index(self._song, track_index)
 
             # Find the device and parameter
@@ -465,47 +448,21 @@ class AutomationMixin(LiveHost):
         target: str = "arrangement",
     ) -> Payload:
         """Add individual automation points to existing automation"""
-        try:
-            track = get_track_by_index(self._song, track_index)
+        if target != "arrangement":
+            raise ValueError("Clip automation point addition not yet implemented")
 
-            # Find the device and parameter
-            device, parameter = self._get_device_and_parameter(track, device_name, parameter_name)
+        track = get_track_by_index(self._song, track_index)
+        _, parameter = self._get_device_and_parameter(track, device_name, parameter_name)
+        new_points = [
+            {"time": point["time"], "value": point["value"]}
+            for point in _prepare_points(parameter, points)
+        ]
+        if not new_points:
+            raise ValueError("No valid points provided")
 
-            # Validate points
-            if not isinstance(points, list):
-                raise ValueError("Points must be a list")
-
-            valid_points = []
-            for point in points:
-                if not isinstance(point, dict) or "time" not in point or "value" not in point:
-                    continue
-
-                # Clamp value to parameter range
-                clamped_value = max(parameter.min, min(parameter.max, point["value"]))
-                valid_points.append({"time": point["time"], "value": clamped_value})
-
-            if not valid_points:
-                raise ValueError("No valid points provided")
-
-            # Get existing automation and merge with new points
-            if target == "arrangement":
-                existing = self._get_arrangement_automation(
-                    track_index, device_name, parameter_name
-                )
-                all_points: List[Payload] = existing["envelope_points"] + valid_points
-                all_points.sort(key=lambda x: x["time"])
-                result = self._set_arrangement_automation(
-                    track_index, device_name, parameter_name, all_points
-                )
-            else:
-                raise ValueError("Clip automation point addition not yet implemented")
-
-            result.update(
-                {"points_added": len(valid_points), "new_points": valid_points, "target": target}
-            )
-
-            return result
-        except Exception as e:
-            self.log_message("Error adding automation points: " + str(e))
-            self.log_message(traceback.format_exc())
-            raise
+        existing = self._get_arrangement_automation(track_index, device_name, parameter_name)
+        result = self._set_arrangement_automation(
+            track_index, device_name, parameter_name, existing["envelope_points"] + new_points
+        )
+        result.update({"points_added": len(new_points), "new_points": new_points, "target": target})
+        return result
