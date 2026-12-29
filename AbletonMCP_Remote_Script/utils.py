@@ -1,50 +1,29 @@
 # Utility functions for AbletonMCP Remote Script
 import math
+import os
 import platform
-import socket
+from ipaddress import IPv4Address, IPv4Network
 from typing import Tuple
 
 from .host import LiveObject
 
+_PRIVATE_NETWORKS = tuple(
+    IPv4Network(cidr) for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+)
+
 
 def get_ableton_connection_details(port: int = 9877) -> Tuple[str, int]:
-    """Get the appropriate host and port for Ableton connection based on environment
-
-    Args:
-        port: The port to use (default: 9877)
-
-    Returns:
-        Tuple of (host, port) - host will be localhost for standard environments,
-        or the WSL host IP for Windows environments connecting to WSL
-    """
-    # Check if we're running on Windows (where Ableton Live runs)
+    """Use loopback unless both sides of a WSL setup specify a private interface."""
     if platform.system() == "Windows":
-        # When Ableton runs on Windows, it needs to connect to the MCP server in WSL
-        # Try common WSL IP addresses
-        potential_hosts = [
-            "172.25.64.1",  # Your specific WSL gateway
-            "172.20.240.1",  # Common WSL2 gateway
-            "172.16.0.1",  # Another common WSL2 gateway
-            "localhost",  # Fallback
-        ]
-
-        # Test connectivity to find the working host
-        for host in potential_hosts:
+        configured = os.environ.get("ABLETON_MCP_WSL_HOST")
+        if configured:
             try:
-                # Quick connection test
-                with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-                    sock.settimeout(1)
-                    result = sock.connect_ex((host, port))
-                if result == 0:  # Connection successful
-                    return host, port
-            except OSError:
-                continue
-
-        # If no connection works, return the most likely candidate
-        return "172.25.64.1", port
-    else:
-        # Running on Linux/WSL - use localhost
-        return "localhost", port
+                host = IPv4Address(configured)
+            except ValueError:
+                return "localhost", port
+            if any(host in network for network in _PRIVATE_NETWORKS):
+                return str(host), port
+    return "localhost", port
 
 
 def linear_to_db(value: float) -> float:

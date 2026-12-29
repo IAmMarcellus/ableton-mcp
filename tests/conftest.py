@@ -1,0 +1,45 @@
+"""Protect the set even during test collection. Only our own TCP listener may be dialed."""
+
+import socket
+from weakref import WeakSet
+
+import pytest
+
+_guard = pytest.MonkeyPatch()
+_listeners: WeakSet[socket.socket] = WeakSet()
+
+
+def _guard_socket_calls() -> None:
+    _guard.delenv("ABLETON_MCP_LIVE", raising=False)
+    bind = socket.socket.bind
+
+    def bind_test_listener(sock, address):
+        if sock.type != socket.SOCK_STREAM or address != ("127.0.0.1", 0):
+            raise RuntimeError("Offline tests may only bind ephemeral loopback listeners")
+        bind(sock, address)
+        _listeners.add(sock)
+
+    def restrict(connect):
+        def dial(sock, address):
+            if sock.type != socket.SOCK_STREAM or not any(
+                peer.fileno() >= 0 and peer.getsockname() == address for peer in _listeners
+            ):
+                raise RuntimeError("Network access is disabled in the offline suite")
+            return connect(sock, address)
+
+        return dial
+
+    def block_datagrams(*args, **kwargs):
+        raise RuntimeError("Network access is disabled in the offline suite")
+
+    _guard.setattr(socket.socket, "sendto", block_datagrams)
+    _guard.setattr(socket.socket, "bind", bind_test_listener)
+    _guard.setattr(socket.socket, "connect", restrict(socket.socket.connect))
+    _guard.setattr(socket.socket, "connect_ex", restrict(socket.socket.connect_ex))
+
+
+_guard_socket_calls()
+
+
+def pytest_unconfigure():
+    _guard.undo()
