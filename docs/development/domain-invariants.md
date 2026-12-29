@@ -1,0 +1,24 @@
+# Musical and protocol invariants
+
+## Time and notes
+
+Public clip and note positions use bars. Live measures quarter-note beats. Read the current meter through `operations.context.session_meter` and use `domain.musical_time.beats_per_bar`. A bar in 7/8 is 3.5 beats. Preserve explicitly named beat and second fields such as `duration_beats` and `tail_seconds`.
+
+A note requires `pitch` and `velocity` as integers from 0 to 127, a finite `start` and a positive finite `length`. `mute` is optional. `domain.notes.Note` maps `start` and `length` to `time` and `duration` on the wire.
+
+Validate the entire replacement and its encoded size before clearing a clip. An explicit empty replacement clears the clip. An omitted list is an error. Clearing and adding remain separate edits. If the second command fails, inspect the clip before any further write.
+
+## Indices and values
+
+- Lookups are zero-based and nonnegative. The first return track is at `len(song.tracks)`. Return creation reports an index local to `return_tracks`, so add the regular track count before looking it up. The internal track insertion sentinel `-1` means append.
+- Public program numbers use 1–128. Live stores zero-based values. Preserve the existing disable behavior and reserved clip prefix.
+- Volume and send levels use 0–1. Pan uses −1 to 1. Macros use 1–8. EQ band indices use 0–7.
+- `device_parameters.set` uses native values. Musical setters and EQ convert units to normalized values. Keep the device definitions and conversion policy in `domain/parameters/`.
+- Preserve `volume` and `value`, `q` and `resonance`, and `filter_type` and `type` for calls that already accept them.
+- Browser loads can change track selection. Resolve a concrete item URI, evict failed cache entries and keep both a node budget and a time budget for tree searches.
+
+## Wire contract
+
+Each request is one JSON object containing `type` and `params`. The encoded request, including keys and delimiters, must fit 4096 bytes. Use `encode_command` for preflight. There is no fixed safe count of notes or automation points.
+
+A successful reply has `status` of `success` and an object in `result`. An explicit empty object is valid. Errors carry `status` of `error` and a message. Missing status, truncated data and missing results are protocol failures. Public tools usually return error text beginning with `Error:`. Check structured status fields too, especially for audio capture.
