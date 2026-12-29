@@ -5,7 +5,11 @@ Their attributes vary by Live version and device kind. Keep that dynamism here,
 and give command arguments and serialized results ordinary Python types.
 """
 
-from typing import TYPE_CHECKING, Any, Callable, Dict
+from typing import TYPE_CHECKING, Any, Dict
+
+if TYPE_CHECKING:
+    from live_host import Application, Song
+
 
 LiveObject = Any
 Payload = Dict[str, Any]
@@ -19,12 +23,11 @@ LIVE_API_ERRORS = (AttributeError, ReferenceError, RuntimeError, TypeError, Valu
 class LiveHost:
     """State and cross-mixin methods supplied by the assembled control surface."""
 
-    _song: LiveObject
-
     if TYPE_CHECKING:
+        _song: Song
 
         def log_message(self, message: str) -> None: ...
-        def application(self) -> LiveObject: ...
+        def application(self) -> Application: ...
 
 
 class BrowserClient(LiveHost):
@@ -45,17 +48,3 @@ class DeviceClient(LiveHost):
     if TYPE_CHECKING:
 
         def _get_device_type(self, device: LiveObject) -> str: ...
-
-
-if TYPE_CHECKING:
-
-    class ControlSurface:
-        """Only the portions of _Framework.ControlSurface used by our adapter."""
-
-        def __init__(self, c_instance: object) -> None: ...
-        def song(self) -> LiveObject: ...
-        def application(self) -> LiveObject: ...
-        def disconnect(self) -> None: ...
-        def show_message(self, message: str) -> None: ...
-        def log_message(self, message: str) -> None: ...
-        def schedule_message(self, delay: int, callback: Callable[[], None]) -> None: ...

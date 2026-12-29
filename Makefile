@@ -4,7 +4,7 @@ BIN := $(abspath $(DEV_ENV))/bin
 PYTHON := $(BIN)/python
 RUFF := $(BIN)/ruff
 PYTEST := $(PYTHON) -m pytest -q
-SOURCES := src MCP_Server AbletonMCP_Remote_Script tests scripts
+SOURCES := src MCP_Server AbletonMCP_Remote_Script tests scripts typings
 export UV_PROJECT_ENVIRONMENT := $(DEV_ENV)
 
 .PHONY: setup format format-check lint typecheck architecture test-unit test-contracts test-integration verify

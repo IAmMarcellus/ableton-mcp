@@ -4,6 +4,8 @@ import socket
 import threading
 from typing import TYPE_CHECKING, List, Optional, TypeVar
 
+from _Framework.ControlSurface import ControlSurface
+
 from .audio_capture import AudioCaptureMixin
 from .automation import AutomationMixin
 from .browser import BrowserMixin
@@ -19,11 +21,7 @@ from .utils import get_ableton_connection_details
 
 if TYPE_CHECKING:
     from typing_extensions import override
-
-    from .host import ControlSurface
 else:
-    from _Framework.ControlSurface import ControlSurface
-
     _Method = TypeVar("_Method")
 
     def override(method: _Method) -> _Method:

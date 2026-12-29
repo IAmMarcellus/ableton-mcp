@@ -1,7 +1,7 @@
 """Live groups operations."""
 
 import traceback
-from typing import List
+from typing import List, Sequence
 
 from ..host import LIVE_API_ERRORS, LiveHost, LiveObject, Payload
 
@@ -236,9 +236,9 @@ class GroupsMixin(LiveHost):
                 raise
         return group_track
 
-    def _release_group(self, group_track: LiveObject) -> List[LiveObject]:
+    def _release_group(self, group_track: LiveObject) -> Sequence[LiveObject]:
         # Try different possible API methods for ungrouping
-        ungrouped_tracks: List[LiveObject] = []
+        ungrouped_tracks: Sequence[LiveObject] = []
 
         # Method 1: Try song.ungroup_track() if it exists
         if hasattr(self._song, "ungroup_track"):

@@ -136,7 +136,7 @@ def test_native_program_change_refuses_to_overwrite_non_reserved_requested_slot(
     user_slot = FakeClipSlot(FakeClip(name="User Clip"))
     script = FakeScript(user_slot)
 
-    with pytest.raises(Exception, match="non-reserved clip"):
+    with pytest.raises(RuntimeError, match="non-reserved clip"):
         script._send_native_program_change(
             {
                 "track_index": 0,

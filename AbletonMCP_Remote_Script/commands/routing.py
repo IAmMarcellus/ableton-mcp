@@ -281,7 +281,7 @@ class RoutingMixin(LiveHost):
 
             is_return_track = track_index >= len(self._song.tracks)
 
-            result = {"track_name": track.name, "is_return_track": is_return_track}
+            result: Payload = {"track_name": track.name, "is_return_track": is_return_track}
 
             if not is_return_track:
                 # Regular track routing info

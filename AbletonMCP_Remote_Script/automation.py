@@ -2,6 +2,7 @@
 import traceback
 from typing import List, Optional, Tuple
 
+from .commands.session_clips import require_clip, slot_at
 from .host import LIVE_API_ERRORS, LiveHost, LiveObject, Payload
 from .utils import get_track_by_index
 
@@ -81,15 +82,7 @@ class AutomationMixin(LiveHost):
         try:
             track = get_track_by_index(self._song, track_index)
 
-            # Check if clip exists
-            if clip_index < 0 or clip_index >= len(track.clip_slots):
-                raise IndexError("Clip index out of range")
-
-            clip_slot = track.clip_slots[clip_index]
-            if not clip_slot.has_clip:
-                raise ValueError(f"No clip found at index {clip_index}")
-
-            clip = clip_slot.clip
+            clip = require_clip(slot_at(track, clip_index), f"No clip found at index {clip_index}")
 
             # Find the device and parameter
             device, parameter = self._get_device_and_parameter(track, device_name, parameter_name)
@@ -161,15 +154,7 @@ class AutomationMixin(LiveHost):
         try:
             track = get_track_by_index(self._song, track_index)
 
-            # Check if clip exists
-            if clip_index < 0 or clip_index >= len(track.clip_slots):
-                raise IndexError("Clip index out of range")
-
-            clip_slot = track.clip_slots[clip_index]
-            if not clip_slot.has_clip:
-                raise ValueError(f"No clip found at index {clip_index}")
-
-            clip = clip_slot.clip
+            clip = require_clip(slot_at(track, clip_index), f"No clip found at index {clip_index}")
 
             # Find the device and parameter
             device, parameter = self._get_device_and_parameter(track, device_name, parameter_name)
@@ -211,15 +196,7 @@ class AutomationMixin(LiveHost):
         try:
             track = get_track_by_index(self._song, track_index)
 
-            # Check if clip exists
-            if clip_index < 0 or clip_index >= len(track.clip_slots):
-                raise IndexError("Clip index out of range")
-
-            clip_slot = track.clip_slots[clip_index]
-            if not clip_slot.has_clip:
-                raise ValueError(f"No clip found at index {clip_index}")
-
-            clip = clip_slot.clip
+            clip = require_clip(slot_at(track, clip_index), f"No clip found at index {clip_index}")
 
             # Find the device and parameter
             device, parameter = self._get_device_and_parameter(track, device_name, parameter_name)

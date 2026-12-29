@@ -4,6 +4,7 @@ from typing import List, Optional, Sequence, Tuple, Union
 
 from ..host import LIVE_API_ERRORS, LiveHost, LiveObject, Payload
 from ..utils import get_track_by_index
+from .session_clips import require_clip, slot_at
 
 
 class ClipProgramChangeMixin(LiveHost):
@@ -11,9 +12,7 @@ class ClipProgramChangeMixin(LiveHost):
 
     def _get_clip_slot(self, track_index: int, clip_index: int) -> Tuple[LiveObject, LiveObject]:
         track = get_track_by_index(self._song, track_index)
-        if clip_index < 0 or clip_index >= len(track.clip_slots):
-            raise IndexError("Clip index out of range")
-        return track, track.clip_slots[clip_index]
+        return track, slot_at(track, clip_index)
 
     def _find_clip_field(self, clip: LiveObject, candidates: Sequence[str]) -> Optional[str]:
         for field in candidates:
@@ -113,10 +112,7 @@ class ClipProgramChangeMixin(LiveHost):
         """Return diagnostic details for Live clip Program Change support."""
         try:
             track, clip_slot = self._get_clip_slot(track_index, clip_index)
-            if not clip_slot.has_clip:
-                raise Exception("No clip in slot")
-
-            original_clip = clip_slot.clip
+            original_clip = require_clip(clip_slot)
             detail_clip = self._select_detail_clip_for_program_change(
                 track, clip_slot, original_clip
             )
@@ -190,10 +186,7 @@ class ClipProgramChangeMixin(LiveHost):
         """Get MIDI Bank/Sub-bank/Program Change values from a Session View MIDI clip."""
         try:
             track, clip_slot = self._get_clip_slot(track_index, clip_index)
-            if not clip_slot.has_clip:
-                raise Exception("No clip in slot")
-
-            clip = clip_slot.clip
+            clip = require_clip(clip_slot)
             if not getattr(clip, "is_midi_clip", False):
                 return self._clip_program_change_unsupported(
                     track_index,
@@ -239,10 +232,7 @@ class ClipProgramChangeMixin(LiveHost):
         """
         try:
             track, clip_slot = self._get_clip_slot(track_index, clip_index)
-            if not clip_slot.has_clip:
-                raise Exception("No clip in slot")
-
-            clip = clip_slot.clip
+            clip = require_clip(clip_slot)
             if not getattr(clip, "is_midi_clip", False):
                 return self._clip_program_change_unsupported(
                     track_index,
@@ -355,7 +345,7 @@ class ClipProgramChangeMixin(LiveHost):
         self, track_index: int, current_slot_count: int
     ) -> Tuple[LiveObject, int, LiveObject]:
         if not hasattr(self._song, "create_scene"):
-            raise Exception(
+            raise RuntimeError(
                 "No empty clip slots are available, and this Live API does not expose create_scene"
             )
 
@@ -368,7 +358,7 @@ class ClipProgramChangeMixin(LiveHost):
         self._song.create_scene(scene_index)
         track = get_track_by_index(self._song, track_index)
         if len(track.clip_slots) <= current_slot_count:
-            raise Exception("Live did not create a new clip slot for the Program Change clip")
+            raise RuntimeError("Live did not create a new clip slot for the Program Change clip")
         return track, current_slot_count, track.clip_slots[current_slot_count]
 
     def _resolve_native_program_change_slot(
@@ -380,13 +370,11 @@ class ClipProgramChangeMixin(LiveHost):
 
         requested_clip_index = self._parse_optional_clip_index(params)
         if requested_clip_index is not None:
-            if requested_clip_index >= len(track.clip_slots):
-                raise IndexError("Clip index out of range")
-            clip_slot = track.clip_slots[requested_clip_index]
+            clip_slot = slot_at(track, requested_clip_index)
             if clip_slot.has_clip and not self._is_native_program_change_clip(
                 clip_slot.clip, prefix
             ):
-                raise Exception(
+                raise RuntimeError(
                     "Clip slot {0} already contains a non-reserved clip; refusing to overwrite it".format(
                         requested_clip_index
                     )

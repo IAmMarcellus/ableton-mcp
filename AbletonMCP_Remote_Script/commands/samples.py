@@ -2,45 +2,23 @@
 
 from ..host import BrowserClient, Payload
 from ..utils import get_track_by_index
+from .session_clips import slot_at
 
 
 class SamplesMixin(BrowserClient):
     def _load_audio_sample(self, track_index: int, clip_index: int, sample_path: str) -> Payload:
         """Load an audio sample into a clip slot"""
-        try:
-            track = get_track_by_index(self._song, track_index)
-
-            if clip_index < 0 or clip_index >= len(track.clip_slots):
-                raise IndexError("Clip index out of range")
-
-            clip_slot = track.clip_slots[clip_index]
-
-            # Check if the clip slot already has a clip
-            if clip_slot.has_clip:
-                raise Exception("Clip slot already has a clip")
-
-            # Load the audio sample into the clip slot
-            # For audio samples, we need to use the browser to load the file
-            try:
-                # This legacy action only checks the slot. Loading the sample is manual.
-                self.log_message(f"Created audio clip slot for sample: {sample_path}")
-                self.log_message("Note: Manual sample loading may be required")
-
-            except Exception as load_error:
-                self.log_message(f"Error creating audio clip: {str(load_error)}")
-                raise
-
-            result = {
-                "track_name": track.name,
-                "clip_index": clip_index,
-                "sample_path": sample_path,
-                "status": "ready_for_manual_loading",
-                "note": "Audio clip slot prepared - manual sample loading required",
-            }
-            return result
-        except Exception as e:
-            self.log_message("Error loading audio sample: " + str(e))
-            raise
+        track = get_track_by_index(self._song, track_index)
+        if slot_at(track, clip_index).has_clip:
+            raise ValueError("Clip slot already has a clip")
+        # The legacy action checks the slot. Loading the sample is manual.
+        return {
+            "track_name": track.name,
+            "clip_index": clip_index,
+            "sample_path": sample_path,
+            "status": "ready_for_manual_loading",
+            "note": "Audio clip slot prepared - manual sample loading required",
+        }
 
     def _load_simpler_with_sample(
         self, track_index: int, sample_path: str, device_type: str = "Simpler"

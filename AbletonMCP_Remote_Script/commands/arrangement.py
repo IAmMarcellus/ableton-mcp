@@ -1,10 +1,24 @@
 """Live arrangement operations."""
 
 import traceback
-from typing import List
+from typing import TYPE_CHECKING
 
 from ..host import LiveHost, Payload
-from ..utils import get_track_by_index
+from ..utils import get_track_by_index, validate_index
+from .session_clips import require_clip, slot_at
+
+if TYPE_CHECKING:
+    from live_host import Clip, Track
+
+
+def arrangement_clip_at(track: "Track", index: int) -> "Clip":
+    if not hasattr(track, "arrangement_clips"):
+        raise RuntimeError("arrangement_clips not available (requires Live 11+)")
+    validate_index(index, "Arrangement clip index")
+    clips = track.arrangement_clips
+    if index >= len(clips):
+        raise IndexError("Arrangement clip index out of range")
+    return clips[index]
 
 
 class ArrangementMixin(LiveHost):
@@ -14,7 +28,7 @@ class ArrangementMixin(LiveHost):
             track = get_track_by_index(self._song, track_index)
 
             if not hasattr(track, "arrangement_clips"):
-                raise Exception("arrangement_clips not available (requires Live 11+)")
+                raise RuntimeError("arrangement_clips not available (requires Live 11+)")
 
             clips = []
             for clip_index, clip in enumerate(track.arrangement_clips):
@@ -61,7 +75,7 @@ class ArrangementMixin(LiveHost):
             track = get_track_by_index(self._song, track_index)
 
             if not track.has_midi_input:
-                raise Exception("Track is not a MIDI track")
+                raise ValueError("Track is not a MIDI track")
 
             # Try direct arrangement clip creation (Live 11.1+)
             if hasattr(track, "create_midi_clip"):
@@ -74,7 +88,7 @@ class ArrangementMixin(LiveHost):
                     "method": "direct",
                 }
 
-            raise Exception("create_midi_clip not available on this track (requires Live 11.1+)")
+            raise RuntimeError("create_midi_clip not available on this track (requires Live 11.1+)")
         except Exception as e:
             self.log_message("Error creating arrangement MIDI clip: " + str(e))
             self.log_message(traceback.format_exc())
@@ -88,16 +102,11 @@ class ArrangementMixin(LiveHost):
             track = get_track_by_index(self._song, track_index)
 
             if not hasattr(track, "duplicate_clip_to_arrangement"):
-                raise Exception("duplicate_clip_to_arrangement not available (requires Live 11+)")
+                raise RuntimeError(
+                    "duplicate_clip_to_arrangement not available (requires Live 11+)"
+                )
 
-            if clip_index < 0 or clip_index >= len(track.clip_slots):
-                raise IndexError("Clip index out of range")
-
-            clip_slot = track.clip_slots[clip_index]
-            if not clip_slot.has_clip:
-                raise Exception("No clip in slot " + str(clip_index))
-
-            clip = clip_slot.clip
+            clip = require_clip(slot_at(track, clip_index), f"No clip in slot {clip_index}")
             track.duplicate_clip_to_arrangement(clip, float(destination_time))
 
             return {
@@ -110,125 +119,12 @@ class ArrangementMixin(LiveHost):
             self.log_message(traceback.format_exc())
             raise
 
-    def _get_arrangement_clip_notes(self, track_index: int, clip_index: int) -> Payload:
-        """Get notes from an arrangement MIDI clip"""
-        try:
-            track = get_track_by_index(self._song, track_index)
-
-            if not hasattr(track, "arrangement_clips"):
-                raise Exception("arrangement_clips not available (requires Live 11+)")
-
-            arr_clips = list(track.arrangement_clips)
-            if clip_index < 0 or clip_index >= len(arr_clips):
-                raise IndexError("Arrangement clip index out of range")
-
-            clip = arr_clips[clip_index]
-            if not clip.is_midi_clip:
-                raise Exception("Arrangement clip is not a MIDI clip")
-
-            notes_tuple = clip.get_notes(0, 0, clip.end_marker, 128)
-            notes_list = []
-            for note_tuple in notes_tuple:
-                notes_list.append(
-                    {
-                        "pitch": note_tuple[0],
-                        "time": note_tuple[1],
-                        "duration": note_tuple[2],
-                        "velocity": note_tuple[3],
-                        "mute": note_tuple[4],
-                    }
-                )
-
-            return {"clip_name": clip.name, "start_time": clip.start_time, "notes": notes_list}
-        except Exception as e:
-            self.log_message("Error getting arrangement clip notes: " + str(e))
-            self.log_message(traceback.format_exc())
-            raise
-
-    def _add_notes_to_arrangement_clip(
-        self, track_index: int, clip_index: int, notes: List[Payload]
-    ) -> Payload:
-        """Add MIDI notes to an arrangement clip"""
-        try:
-            track = get_track_by_index(self._song, track_index)
-
-            if not hasattr(track, "arrangement_clips"):
-                raise Exception("arrangement_clips not available (requires Live 11+)")
-
-            arr_clips = list(track.arrangement_clips)
-            if clip_index < 0 or clip_index >= len(arr_clips):
-                raise IndexError("Arrangement clip index out of range")
-
-            clip = arr_clips[clip_index]
-            if not clip.is_midi_clip:
-                raise Exception("Arrangement clip is not a MIDI clip")
-
-            existing_notes = list(clip.get_notes(0, 0, clip.end_marker, 128))
-
-            new_notes_added = 0
-            for note in notes:
-                pitch = note.get("pitch", 60)
-                start_time = note.get("time", 0.0)
-                duration = note.get("duration", 0.25)
-                velocity = note.get("velocity", 100)
-                mute = note.get("mute", False)
-
-                existing_notes.append((pitch, start_time, duration, velocity, mute))
-                new_notes_added += 1
-
-            clip.set_notes(tuple(existing_notes))
-
-            return {"note_count": new_notes_added, "clip_name": clip.name}
-        except Exception as e:
-            self.log_message("Error adding notes to arrangement clip: " + str(e))
-            self.log_message(traceback.format_exc())
-            raise
-
-    def _remove_arrangement_clip_notes(
-        self,
-        track_index: int,
-        clip_index: int,
-        from_time: float,
-        time_span: float,
-        from_pitch: int,
-        pitch_span: int,
-    ) -> Payload:
-        """Remove notes from an arrangement MIDI clip"""
-        try:
-            track = get_track_by_index(self._song, track_index)
-
-            if not hasattr(track, "arrangement_clips"):
-                raise Exception("arrangement_clips not available (requires Live 11+)")
-
-            arr_clips = list(track.arrangement_clips)
-            if clip_index < 0 or clip_index >= len(arr_clips):
-                raise IndexError("Arrangement clip index out of range")
-
-            clip = arr_clips[clip_index]
-            if not clip.is_midi_clip:
-                raise Exception("Arrangement clip is not a MIDI clip")
-
-            clip.remove_notes_extended(from_pitch, pitch_span, from_time, time_span)
-
-            return {"success": True, "clip_name": clip.name}
-        except Exception as e:
-            self.log_message("Error removing arrangement clip notes: " + str(e))
-            self.log_message(traceback.format_exc())
-            raise
-
     def _delete_arrangement_clip(self, track_index: int, clip_index: int) -> Payload:
         """Delete an arrangement clip"""
         try:
             track = get_track_by_index(self._song, track_index)
 
-            if not hasattr(track, "arrangement_clips"):
-                raise Exception("arrangement_clips not available (requires Live 11+)")
-
-            arr_clips = list(track.arrangement_clips)
-            if clip_index < 0 or clip_index >= len(arr_clips):
-                raise IndexError("Arrangement clip index out of range")
-
-            clip = arr_clips[clip_index]
+            clip = arrangement_clip_at(track, clip_index)
             clip_name = clip.name
 
             if hasattr(track, "delete_clip"):
@@ -236,7 +132,7 @@ class ArrangementMixin(LiveHost):
             elif hasattr(clip, "delete"):
                 clip.delete()
             else:
-                raise Exception(
+                raise RuntimeError(
                     "No delete method available for arrangement clips in this Live version"
                 )
 
@@ -251,14 +147,7 @@ class ArrangementMixin(LiveHost):
         try:
             track = get_track_by_index(self._song, track_index)
 
-            if not hasattr(track, "arrangement_clips"):
-                raise Exception("arrangement_clips not available (requires Live 11+)")
-
-            arr_clips = list(track.arrangement_clips)
-            if clip_index < 0 or clip_index >= len(arr_clips):
-                raise IndexError("Arrangement clip index out of range")
-
-            clip = arr_clips[clip_index]
+            clip = arrangement_clip_at(track, clip_index)
             clip.name = name
 
             return {"name": clip.name}

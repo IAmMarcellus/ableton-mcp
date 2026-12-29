@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 from ..host import DeviceClient, LiveObject, Payload
 from ..utils import get_track_by_index, linear_to_db, validate_index
+from .session_clips import require_clip
 
 
 class TracksMixin(DeviceClient):
@@ -22,7 +23,7 @@ class TracksMixin(DeviceClient):
             for slot_index, slot in enumerate(track.clip_slots):
                 clip_info = None
                 if slot.has_clip:
-                    clip = slot.clip
+                    clip = require_clip(slot)
                     clip_info = {
                         "name": clip.name,
                         "length": clip.length,

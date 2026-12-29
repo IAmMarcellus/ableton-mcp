@@ -3,9 +3,10 @@ import math
 import os
 import platform
 from ipaddress import IPv4Address, IPv4Network
-from typing import Tuple
+from typing import TYPE_CHECKING, Tuple
 
-from .host import LiveObject
+if TYPE_CHECKING:
+    from live_host import Song, Track
 
 _PRIVATE_NETWORKS = tuple(
     IPv4Network(cidr) for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
@@ -63,7 +64,7 @@ def validate_index(value: int, field: str, *, allow_append: bool = False) -> Non
         raise IndexError(f"{field} out of range")
 
 
-def get_track_by_index(song: LiveObject, track_index: int) -> LiveObject:
+def get_track_by_index(song: "Song", track_index: int) -> "Track":
     """Get a track by its index, handling both regular and return tracks
 
     Args:
