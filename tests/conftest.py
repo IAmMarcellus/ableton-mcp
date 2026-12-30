@@ -11,6 +11,9 @@ _listeners: WeakSet[socket.socket] = WeakSet()
 
 def _guard_socket_calls() -> None:
     _guard.delenv("ABLETON_MCP_LIVE", raising=False)
+    # Never poll the host or append fake test events to an operator's local history.
+    _guard.setenv("ABLETON_MCP_LOCAL_FEEDBACK", "0")
+    _guard.setenv("ABLETON_MCP_LOCAL_DIAGNOSTICS", "0")
     bind = socket.socket.bind
 
     def bind_test_listener(sock, address):

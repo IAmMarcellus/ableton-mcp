@@ -4,10 +4,16 @@ Keep the registry independent of Live imports. Only the Live entry point needs
 a running control surface. Each handler receives a surface and one JSON object.
 """
 
-from typing import TYPE_CHECKING, Callable, Dict
+import socket
+from collections.abc import Generator as GeneratorType
+from typing import TYPE_CHECKING, Callable, Dict, Optional
 
-from .host import Payload
-from .scheduling import run_on_main_thread
+from .host import LIVE_API_ERRORS, Payload
+from .production import HANDLERS, guard_arrangement_delete
+from .safety import Policy, category, load_policy, nested_commands
+from .scheduling import MainThreadQueue, Stepper, run_on_main_thread
+from .transport import MAX_REQUEST_BYTES
+from .version import PROTOCOL_VERSION, SCRIPT_VERSION
 
 if TYPE_CHECKING:
     from .control_surface import AbletonMCP
@@ -68,7 +74,7 @@ COMMANDS: Dict[str, Command] = {
         lambda s, p: s._arm_track(p.get("track_index", 0), p.get("arm_state", True)),
         main_thread=True,
     ),
-    "audio_capture_status": Command(lambda s, p: s._audio_capture_status(p), main_thread=False),
+    "audio_capture_status": Command(lambda s, p: s._audio_capture_status(p), main_thread=True),
     "clear_arrangement_automation": Command(
         lambda s, p: s._clear_arrangement_automation(
             p.get("track_index", 0), p.get("device_name", ""), p.get("parameter_name", "")
@@ -92,7 +98,12 @@ COMMANDS: Dict[str, Command] = {
         main_thread=True,
     ),
     "create_audio_track": Command(
-        lambda s, p: s._create_audio_track(p.get("index", -1)), main_thread=True
+        lambda s, p: (
+            s._create_audio_track(p.get("index", -1), p["name"])
+            if p.get("name")
+            else s._create_audio_track(p.get("index", -1))
+        ),
+        main_thread=True,
     ),
     "create_clip": Command(
         lambda s, p: s._create_clip(
@@ -101,9 +112,19 @@ COMMANDS: Dict[str, Command] = {
         main_thread=True,
     ),
     "create_midi_track": Command(
-        lambda s, p: s._create_midi_track(p.get("index", -1)), main_thread=True
+        lambda s, p: (
+            s._create_midi_track(p.get("index", -1), p["name"])
+            if p.get("name")
+            else s._create_midi_track(p.get("index", -1))
+        ),
+        main_thread=True,
     ),
-    "create_return_track": Command(lambda s, p: s._create_return_track(), main_thread=True),
+    "create_return_track": Command(
+        lambda s, p: (
+            s._create_return_track(p["name"]) if p.get("name") else s._create_return_track()
+        ),
+        main_thread=True,
+    ),
     "delete_arrangement_clip": Command(
         lambda s, p: s._delete_arrangement_clip(p.get("track_index", 0), p.get("clip_index", 0)),
         main_thread=True,
@@ -145,28 +166,28 @@ COMMANDS: Dict[str, Command] = {
         lambda s, p: s._get_arrangement_automation(
             p.get("track_index", 0), p.get("device_name", ""), p.get("parameter_name", "")
         ),
-        main_thread=False,
+        main_thread=True,
     ),
     "get_arrangement_clip_notes": Command(
         lambda s, p: s._get_arrangement_clip_notes(p.get("track_index", 0), p.get("clip_index", 0)),
-        main_thread=False,
+        main_thread=True,
     ),
     "get_arrangement_clips": Command(
-        lambda s, p: s._get_arrangement_clips(p.get("track_index", 0)), main_thread=False
+        lambda s, p: s._get_arrangement_clips(p.get("track_index", 0)), main_thread=True
     ),
     "get_automation_recording_status": Command(
-        lambda s, p: s._get_automation_recording_status(), main_thread=False
+        lambda s, p: s._get_automation_recording_status(), main_thread=True
     ),
     "get_browser_categories": Command(_unsupported_browser_command, main_thread=False),
     "get_browser_item": Command(
-        lambda s, p: s._get_browser_item(p.get("uri", None), p.get("path", None)), main_thread=False
+        lambda s, p: s._get_browser_item(p.get("uri", None), p.get("path", None)), main_thread=True
     ),
     "get_browser_items": Command(_unsupported_browser_command, main_thread=False),
     "get_browser_items_at_path": Command(
-        lambda s, p: s.get_browser_items_at_path(p.get("path", "")), main_thread=False
+        lambda s, p: s.get_browser_items_at_path(p.get("path", "")), main_thread=True
     ),
     "get_browser_tree": Command(
-        lambda s, p: s.get_browser_tree(p.get("category_type", "all")), main_thread=False
+        lambda s, p: s.get_browser_tree(p.get("category_type", "all")), main_thread=True
     ),
     "get_clip_envelope": Command(
         lambda s, p: s._get_clip_envelope(
@@ -175,45 +196,45 @@ COMMANDS: Dict[str, Command] = {
             p.get("device_name", ""),
             p.get("parameter_name", ""),
         ),
-        main_thread=False,
+        main_thread=True,
     ),
     "get_clip_program_change": Command(
         lambda s, p: s._get_clip_program_change(p.get("track_index", 0), p.get("clip_index", 0)),
         # Reading these fields selects a track, slot and clip in Live's Detail View.
         main_thread=True,
     ),
-    "get_cue_points": Command(lambda s, p: s._get_cue_points(), main_thread=False),
+    "get_cue_points": Command(lambda s, p: s._get_cue_points(), main_thread=True),
     "get_device_parameters": Command(
         lambda s, p: s._get_device_parameters(p.get("track_index", 0), p.get("device_index", 0)),
-        main_thread=False,
+        main_thread=True,
     ),
     "get_group_info": Command(
-        lambda s, p: s._get_group_info(p.get("track_index", 0)), main_thread=False
+        lambda s, p: s._get_group_info(p.get("track_index", 0)), main_thread=True
     ),
     "get_notes": Command(
         lambda s, p: s._get_notes_from_clip(p.get("track_index", 0), p.get("clip_index", 0)),
-        main_thread=False,
+        main_thread=True,
     ),
     "get_plugin_presets": Command(
         lambda s, p: s._get_plugin_presets(p.get("track_index", 0), p.get("device_index", 0)),
-        main_thread=False,
+        main_thread=True,
     ),
-    "get_session_info": Command(lambda s, p: s._get_session_info(), main_thread=False),
+    "get_session_info": Command(lambda s, p: s._get_session_info(), main_thread=True),
     "get_sidechain_routing": Command(
         lambda s, p: s._get_sidechain_routing(p.get("track_index", 0), p.get("device_index", 0)),
-        main_thread=False,
+        main_thread=True,
     ),
     "get_track_info": Command(
-        lambda s, p: s._get_track_info(p.get("track_index", 0)), main_thread=False
+        lambda s, p: s._get_track_info(p.get("track_index", 0)), main_thread=True
     ),
     "get_track_input_routing": Command(
-        lambda s, p: s._get_track_input_routing(p.get("track_index", 0)), main_thread=False
+        lambda s, p: s._get_track_input_routing(p.get("track_index", 0)), main_thread=True
     ),
     "get_track_monitoring": Command(
-        lambda s, p: s._get_track_monitoring(p.get("track_index", 0)), main_thread=False
+        lambda s, p: s._get_track_monitoring(p.get("track_index", 0)), main_thread=True
     ),
     "get_track_routing_info": Command(
-        lambda s, p: s._get_track_routing_info(p.get("track_index", 0)), main_thread=False
+        lambda s, p: s._get_track_routing_info(p.get("track_index", 0)), main_thread=True
     ),
     "group_tracks": Command(
         lambda s, p: s._group_tracks(p.get("track_indices", [])), main_thread=True
@@ -246,11 +267,11 @@ COMMANDS: Dict[str, Command] = {
         main_thread=True,
     ),
     "midi_program_change_status": Command(
-        lambda s, p: s._midi_program_change_status(p), main_thread=False
+        lambda s, p: s._midi_program_change_status(p), main_thread=True
     ),
     "mute_track": Command(lambda s, p: s._set_track_mute(p["track_index"], True), main_thread=True),
     "native_program_change_status": Command(
-        lambda s, p: s._native_program_change_status(p), main_thread=False
+        lambda s, p: s._native_program_change_status(p), main_thread=True
     ),
     "prepare_audio_capture": Command(lambda s, p: s._prepare_audio_capture(p), main_thread=True),
     "remove_arrangement_clip_notes": Command(
@@ -446,8 +467,132 @@ COMMANDS: Dict[str, Command] = {
 }
 
 
-def process_command(surface: "AbletonMCP", command: Payload) -> Payload:
-    """Resolve a single wire command and always return a status envelope."""
+def _script_info(
+    surface: "AbletonMCP", params: Payload, policy: Optional[Policy] = None
+) -> Payload:
+    if policy is None:
+        policy = load_policy(COMMANDS.keys())
+    saved = _saved_set(surface)
+    names = sorted(
+        name for name, spec in COMMANDS.items() if spec.handler != _unsupported_browser_command
+    )
+    permissions = {name: policy.available(name, saved) for name in names}
+    permissions["delete"] = policy.permits("", "delete", saved, category_only=True)
+    permissions["drum_rack_management.inspect"] = policy.permits(
+        "drum_rack_management", None, saved
+    )
+    return {
+        "script_version": SCRIPT_VERSION,
+        "protocol_version": PROTOCOL_VERSION,
+        "instance_id": surface._production_instance,
+        "max_request_bytes": MAX_REQUEST_BYTES,
+        "arrangement_no_overwrite": True,
+        "capabilities": names,
+        "permissions": permissions,
+        "legacy": False,
+        "policy_valid": not policy.invalid,
+    }
+
+
+def _drain_events(surface: "AbletonMCP", params: Payload) -> Payload:
+    from .observer import drain
+
+    return drain(surface, params)
+
+
+COMMANDS["drain_passive_events"] = Command(_drain_events, main_thread=True)
+COMMANDS["get_script_info"] = Command(_script_info, main_thread=True)
+_PRODUCTION_TIMEOUTS = {
+    "create_audio_clip": 60.0,
+    "load_drum_kit": 30.0,
+    "get_session_snapshot": 25.0,
+    "check_arrangement_sync": 25.0,
+}
+for _name, _handler in HANDLERS.items():
+    if _name in COMMANDS:
+        raise RuntimeError("Duplicate Remote Script handler " + _name)
+    COMMANDS[_name] = Command(
+        _handler, main_thread=True, timeout=_PRODUCTION_TIMEOUTS.get(_name, 10.0)
+    )
+
+
+def _saved_set(surface: "AbletonMCP") -> bool:
+    # A missing/invalid file_path is never proof the set is disposable.
+    try:
+        path = getattr(surface._song, "file_path", None)
+    except LIVE_API_ERRORS:
+        return True
+    return not isinstance(path, str) or path != ""
+
+
+def _execute(
+    surface: "AbletonMCP", name: str, params: Payload, group: Optional[str], policy: Policy
+) -> Stepper:
+    """Policy, identities, mutation, verification and cleanup run on the Live thread."""
+    if name == "get_script_info":
+        # Reuse the policy loaded on the worker. Avoid file reads in the display timer.
+        return _script_info(surface, params, policy)
+    saved = _saved_set(surface)
+    policy.require(name, group, saved)
+    for nested in nested_commands(name, params):
+        policy.require(nested, category(nested, {}), saved)
+    if name in ("send_clip_program_change", "send_native_program_change"):
+        # Overwrite any identically named wire fields with trusted host decisions.
+        params = {
+            **params,
+            "_allow_create_clip": policy.available("create_clip", saved),
+            "_allow_create_scene": policy.available("edit_structure", saved),
+        }
+    if group == "delete" and name == "edit_structure":
+        policy.require(name, "structure", saved)
+    if name == "delete_arrangement_clip" and ("target_id" in params or "clip_id" in params):
+        guard_arrangement_delete(surface, params)
+    song = vars(surface).get("_song")
+    begin = getattr(song, "begin_undo_step", None)
+    end = getattr(song, "end_undo_step", None)
+    opened = group is not None and group != "undo" and callable(begin) and callable(end)
+    if opened and callable(begin):
+        begin()
+    try:
+        result = COMMANDS[name].handler(surface, params)
+        if isinstance(result, GeneratorType):
+            result = yield from result
+        return result
+    finally:
+        if opened and callable(end):
+            end()
+
+
+def _finish_sync(steps: Stepper) -> object:
+    """For host adapters implementing schedule_message without a display queue."""
+    try:
+        for _ in range(1024):
+            next(steps)
+        raise TimeoutError("Too many deferred steps")
+    except StopIteration as done:
+        return done.value
+    finally:
+        steps.close()
+
+
+def _error(name: str, error: Exception) -> Payload:
+    code = "invalid_request" if isinstance(error, (ValueError, IndexError)) else "execution_failed"
+    details = getattr(error, "details", {})
+    return {
+        "status": "error",
+        "message": str(error),
+        "error": {
+            "code": getattr(error, "code", code),
+            "command": name,
+            "details": details,
+        },
+    }
+
+
+def process_command(
+    surface: "AbletonMCP", command: Payload, client: Optional[socket.socket] = None
+) -> Payload:
+    """Resolve one wire command, always returning a status envelope."""
     name = command.get("type")
     params = command.get("params", {})
     if not isinstance(name, str) or name not in COMMANDS:
@@ -455,18 +600,29 @@ def process_command(surface: "AbletonMCP", command: Payload) -> Payload:
     if not isinstance(params, dict):
         return {"status": "error", "message": "Command params must be an object"}
     spec = COMMANDS[name]
-
-    def execute() -> object:
-        return spec.handler(surface, params)
-
     try:
-        if spec.main_thread:
-            result = run_on_main_thread(surface.schedule_message, execute, spec.timeout)
+        if not spec.main_thread:
+            # Only two unsupported legacy aliases reach this path. Neither accesses Live.
+            return {
+                "status": "error",
+                "message": "Unsupported browser command. Use get_browser_tree or get_browser_items_at_path.",
+            }
+        if name == "drain_passive_events":
+            from .observer import consent_generation
+
+            params = {**params, "_consent": consent_generation()}
+        group = category(name, params)
+        policy = load_policy(COMMANDS.keys())
+        steps = _execute(surface, name, params, group, policy)
+        queue = getattr(surface, "_command_queue", None)
+        if isinstance(queue, MainThreadQueue):
+            result = queue.submit(steps, spec.timeout, exclusive=group is not None, client=client)
         else:
-            result = execute()
+            result = run_on_main_thread(
+                surface.schedule_message, lambda: _finish_sync(steps), spec.timeout
+            )
         if not isinstance(result, dict):
             raise TypeError("Command did not return a result object")
         return {"status": "success", "result": result}
     except Exception as error:  # noqa: BLE001 - every host failure needs a wire response
-        surface.log_message("Error processing command " + name + ": " + type(error).__name__)
-        return {"status": "error", "message": str(error)}
+        return _error(name, error)

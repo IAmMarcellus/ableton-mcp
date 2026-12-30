@@ -18,15 +18,26 @@ _PRIVATE_NETWORKS = tuple(
 
 def get_ableton_connection_details(port: int = 9877, is_wsl: bool = False) -> tuple[str, int]:
     """Use loopback unless both sides of a WSL setup specify a private interface."""
-    if is_wsl or platform.system() == "Windows":
+    configured_port = os.environ.get("ABLETON_MCP_PORT")
+    if (
+        configured_port
+        and configured_port.isascii()
+        and configured_port.isdigit()
+        and len(configured_port) <= 5
+    ):
+        candidate = int(configured_port)
+        if 1 <= candidate <= 65535:
+            port = candidate
+    wsl = is_wsl or platform.system() == "Windows"
+    configured = os.environ.get("ABLETON_MCP_HOST")
+    if configured is None and wsl:
         configured = os.environ.get("ABLETON_MCP_WSL_HOST")
-        if configured:
-            try:
-                host = IPv4Address(configured)
-            except ValueError:
-                return "localhost", port
-            if any(host in network for network in _PRIVATE_NETWORKS):
-                return str(host), port
+    try:
+        host = IPv4Address(configured or "")
+    except ValueError:
+        return "localhost", port
+    if host.is_loopback or (wsl and any(host in network for network in _PRIVATE_NETWORKS)):
+        return str(host), port
     return "localhost", port
 
 

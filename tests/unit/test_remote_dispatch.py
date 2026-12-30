@@ -15,6 +15,7 @@ import pytest
 import AbletonMCP_Remote_Script
 from AbletonMCP_Remote_Script import utils
 from AbletonMCP_Remote_Script.dispatch import COMMANDS, process_command
+from AbletonMCP_Remote_Script.production import HANDLERS
 from AbletonMCP_Remote_Script.scheduling import run_on_main_thread
 from tests.helpers.live import FakeSong, run_scheduled
 
@@ -28,12 +29,17 @@ def _dispatch(surface: Mock, command: dict[str, Any]) -> dict[str, Any]:
 
 def test_registry_is_importable_without_host_and_keeps_extended_timeouts() -> None:
     assert all(callable(spec.handler) for spec in COMMANDS.values())
-    assert {name: spec.timeout for name, spec in COMMANDS.items() if spec.timeout != 10} == {
+    assert {
+        name: spec.timeout
+        for name, spec in COMMANDS.items()
+        if spec.timeout != 10 and name not in HANDLERS
+    } == {
         "start_audio_capture": 25,
         "finish_audio_capture": 25,
         "load_browser_item": 30,
         "drum_rack_management": 30,
     }
+    assert COMMANDS["create_audio_clip"].timeout == 60
     assert not {"get_recording_status", "get_recording_length"}.intersection(COMMANDS)
 
 
@@ -84,8 +90,8 @@ def test_live_entrypoint_composes_track_device_and_drum_mixins(
     assert result["result"]["devices"][0]["populated_pad_count"] == 1
 
 
-# Independent v1 wire expectations. A read that selects a clip in Live is scheduled.
-INLINE = frozenset(
+# Both v1 reads and edits now use the Live thread.
+V1_READS = frozenset(
     """
     audio_capture_status get_arrangement_automation get_arrangement_clip_notes get_arrangement_clips
     get_automation_recording_status get_browser_item get_browser_items_at_path get_browser_tree
@@ -94,7 +100,7 @@ INLINE = frozenset(
     get_track_routing_info midi_program_change_status native_program_change_status
     """.split()
 )
-SCHEDULED = frozenset(
+V1_WRITES = frozenset(
     """
     add_automation_points add_notes_to_arrangement_clip add_notes_to_clip apply_eq_preset arm_track
     clear_arrangement_automation clear_clip_envelope continue_playing create_arrangement_midi_clip
@@ -128,15 +134,23 @@ METHOD_ALIASES = {
 
 def test_every_wire_command_has_exactly_one_policy():
     # Ruff F601 also rejects shadowed keys in the registry literal.
-    assert INLINE.isdisjoint(SCHEDULED)
-    assert UNSUPPORTED.isdisjoint(INLINE | SCHEDULED)
-    assert COMMANDS.keys() == INLINE | SCHEDULED | UNSUPPORTED
+    assert V1_READS.isdisjoint(V1_WRITES)
+    assert UNSUPPORTED.isdisjoint(V1_READS | V1_WRITES)
+    assert COMMANDS.keys() == V1_READS | V1_WRITES | UNSUPPORTED | HANDLERS.keys() | {
+        "get_script_info",
+        "drain_passive_events",
+    }
+    assert all(spec.main_thread == (name not in UNSUPPORTED) for name, spec in COMMANDS.items())
 
 
-@pytest.mark.parametrize("command", sorted(INLINE | SCHEDULED))
+@pytest.mark.parametrize("command", sorted(V1_READS | V1_WRITES))
 def test_wire_command_invokes_one_real_signature_with_expected_policy(
-    command: str, surface_type: type[AbletonMCP]
+    command: str, surface_type: type[AbletonMCP], monkeypatch, tmp_path
 ) -> None:
+    if command == "delete_arrangement_clip":
+        path = tmp_path / "safety.json"
+        path.write_text('{"allow":{"delete":true},"saved_set_allow":{"delete":true}}')
+        monkeypatch.setenv("ABLETON_MCP_SAFETY_CONFIG", str(path))
     method = METHOD_ALIASES.get(command, "_" + command)
     surface = Mock()
     surface.schedule_message.side_effect = run_scheduled
@@ -145,7 +159,7 @@ def test_wire_command_invokes_one_real_signature_with_expected_policy(
     result = _dispatch(surface, {"type": command, "params": {"track_index": 0, "pan": 0.0}})
 
     assert result == {"status": "success", "result": {"called": method}}
-    expected = ["schedule_message", method] if command in SCHEDULED else [method]
+    expected = ["schedule_message", method]
     assert [call[0] for call in surface.method_calls] == expected
     signature = inspect.signature(getattr(surface_type, method))
     signature.bind(surface, *handler.call_args.args, **handler.call_args.kwargs)
@@ -157,18 +171,19 @@ def test_legacy_browser_aliases_fail_without_live_calls(command: str) -> None:
     result = _dispatch(surface, {"type": command})
     assert result["status"] == "error"
     assert "Unsupported browser command" in result["message"]
-    assert [call[0] for call in surface.method_calls] == ["log_message"]
+    assert not surface.method_calls
 
 
-def test_read_runs_inline_and_keeps_empty_results() -> None:
+def test_read_is_scheduled_and_keeps_empty_results() -> None:
     surface = Mock()
+    surface.schedule_message.side_effect = run_scheduled
     empty_result: dict[str, object] = {}
     surface._get_track_info.return_value = empty_result
     response = _dispatch(surface, {"type": "get_track_info", "params": {"track_index": 8}})
     assert response["status"] == "success"
     assert response["result"] == empty_result
     surface._get_track_info.assert_called_once_with(8)
-    surface.schedule_message.assert_not_called()
+    surface.schedule_message.assert_called_once()
 
 
 def test_schedule_once_then_forward_wire_defaults() -> None:
@@ -209,6 +224,7 @@ def test_exception_from_scheduled_command_becomes_one_error_response() -> None:
     assert _dispatch(surface, {"type": "start_recording"}) == {
         "status": "error",
         "message": "recording unavailable",
+        "error": {"code": "invalid_request", "command": "start_recording", "details": {}},
     }
     surface._start_recording.assert_called_once()
     assert "recording unavailable" not in str(surface.log_message.call_args)
@@ -263,6 +279,7 @@ def test_worker_thread_cannot_execute_after_scheduler_refusal() -> None:
 @pytest.mark.parametrize("invalid", [None, [], "unstructured"])
 def test_invalid_handler_results_are_not_reported_as_success(invalid):
     surface = Mock()
+    surface.schedule_message.side_effect = run_scheduled
     surface._get_track_info.return_value = invalid
     response = _dispatch(surface, {"type": "get_track_info"})
     assert response["status"] == "error"

@@ -1,14 +1,13 @@
 # Audio capture functionality for AbletonMCP Remote Script
 
-import json
 import os
-import socket
-import time
 import traceback
-from typing import Dict, Iterator, List, Optional, Tuple, Union
+from typing import Dict, Generator, Iterator, List, Optional, Tuple, Union
 
 from .browser import BrowserSearchExhausted, find_helper_item, helper_search_budget
 from .host import LIVE_API_ERRORS, LiveHost, LiveObject, Payload
+from .max_helpers import exchange, port_number
+from .production_core import Steps, same
 from .utils import get_track_by_index, validate_index
 
 HELPER_DEVICE_NAME = "AbletonMCP Audio Capture"
@@ -83,9 +82,18 @@ class AudioCaptureMixin(LiveHost):
             device_name = getattr(device, "name", HELPER_DEVICE_NAME)
             self._delete_audio_capture_device(track, device_index, device)
             removed.append("{0} on {1}".format(device_name, track.name))
-        if removed:
-            time.sleep(0.5)
         return removed
+
+    def _verify_capture_destination(self, track: LiveObject, before: list[LiveObject]) -> None:
+        if not same(self._song.master_track, track) and not any(
+            same(t, track) for t in self._song.tracks
+        ):
+            raise ValueError("Capture target changed during lookup")
+        after = [device for _, _, _, device in self._iter_audio_capture_devices()]
+        if len(before) != len(after) or any(
+            not same(a, b) for a, b in zip(before, after, strict=True)
+        ):
+            raise ValueError("Capture helpers changed during lookup")
 
     def _ensure_audio_capture_helper(
         self,
@@ -93,7 +101,7 @@ class AudioCaptureMixin(LiveHost):
         helper_port: Union[str, int] = DEFAULT_HELPER_PORT,
         relocate: bool = True,
         load_if_missing: bool = True,
-    ) -> Tuple[LiveObject, List[str]]:
+    ) -> Generator[None, None, Tuple[LiveObject, List[str]]]:
         existing = self._find_audio_capture_device_on_track(track)
         warnings = []
         if existing:
@@ -105,7 +113,7 @@ class AudioCaptureMixin(LiveHost):
                 )
             return existing, warnings
 
-        all_helpers = self._find_audio_capture_devices()
+        all_helpers = [device for _, _, _, device in self._iter_audio_capture_devices()]
         if all_helpers and not relocate:
             raise RuntimeError(
                 "AbletonMCP Audio Capture helper is loaded on a different track. "
@@ -120,7 +128,7 @@ class AudioCaptureMixin(LiveHost):
 
         try:
             app = self.application()
-            item = find_helper_item(
+            item = yield from find_helper_item(
                 app.browser,
                 self._is_audio_capture_helper_name,
                 category="audio_effects",
@@ -128,6 +136,7 @@ class AudioCaptureMixin(LiveHost):
                 log=self.log_message,
             )
             if item:
+                self._verify_capture_destination(track, all_helpers)
                 # Both devices listen on the same port. Locate a replacement first.
                 if all_helpers:
                     removed = self._remove_audio_capture_helpers()
@@ -138,7 +147,7 @@ class AudioCaptureMixin(LiveHost):
                     )
                 self._song.view.selected_track = track
                 app.browser.load_item(item)
-                time.sleep(0.1)
+                yield None
                 loaded = self._find_audio_capture_device_on_track(track)
                 if loaded:
                     return loaded, warnings
@@ -163,48 +172,8 @@ class AudioCaptureMixin(LiveHost):
         payload: Payload,
         helper_port: Union[str, int] = DEFAULT_HELPER_PORT,
         timeout: float = 1.0,
-    ) -> Payload:
-        request_sock = None
-        reply_sock = None
-        try:
-            reply_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            reply_sock.bind(("127.0.0.1", 0))
-            reply_sock.settimeout(timeout)
-            reply_host, reply_port = reply_sock.getsockname()
-
-            payload = dict(payload)
-            payload["reply_host"] = reply_host
-            payload["reply_port"] = reply_port
-
-            request_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            request_sock.sendto(
-                json.dumps(payload).encode("utf-8"), ("127.0.0.1", int(helper_port))
-            )
-
-            data, _addr = reply_sock.recvfrom(8192)
-            response = json.loads(data.decode("utf-8"))
-            if not isinstance(response, dict):
-                raise ValueError("Expected a JSON object from the helper")
-            if response.get("status") == "error":
-                raise RuntimeError(
-                    response.get("message", "Audio capture helper returned an error")
-                )
-            return response
-        except Exception as e:
-            raise RuntimeError(
-                "Audio capture helper did not respond on port {0}: {1}".format(helper_port, str(e))
-            ) from e
-        finally:
-            try:
-                if request_sock:
-                    request_sock.close()
-            except OSError:
-                pass
-            try:
-                if reply_sock:
-                    reply_sock.close()
-            except OSError:
-                pass
+    ) -> Steps:
+        return exchange("Audio capture", payload, helper_port, timeout)
 
     def _get_audio_capture_duration_beats(
         self, scope: str, track: LiveObject, clip_index: int, duration_beats: Optional[float]
@@ -262,10 +231,10 @@ class AudioCaptureMixin(LiveHost):
             "clip_index": clip_index,
         }
 
-    def _audio_capture_status(self, params: Optional[Payload] = None) -> Payload:
+    def _audio_capture_status(self, params: Optional[Payload] = None) -> Steps:
         params = params or {}
         devices = self._find_audio_capture_devices()
-        helper_port = int(params.get("helper_port", DEFAULT_HELPER_PORT))
+        helper_port = port_number(params.get("helper_port", DEFAULT_HELPER_PORT))
         helper_response = None
         helper_error = None
 
@@ -273,7 +242,7 @@ class AudioCaptureMixin(LiveHost):
             helper_error = "Multiple helpers are loaded; v1 supports one helper device at a time"
         elif devices:
             try:
-                helper_response = self._send_audio_capture_helper_command(
+                helper_response = yield from self._send_audio_capture_helper_command(
                     {"action": "status"},
                     helper_port=helper_port,
                     timeout=1.0,
@@ -290,10 +259,10 @@ class AudioCaptureMixin(LiveHost):
             "helper_error": helper_error,
         }
 
-    def _prepare_audio_capture(self, params: Payload) -> Payload:
-        helper_port = int(params.get("helper_port", DEFAULT_HELPER_PORT))
+    def _prepare_audio_capture(self, params: Payload) -> Steps:
+        helper_port = port_number(params.get("helper_port", DEFAULT_HELPER_PORT))
         context = self._get_audio_capture_context(params)
-        helper_device, warnings = self._ensure_audio_capture_helper(
+        helper_device, warnings = yield from self._ensure_audio_capture_helper(
             context["capture_track"],
             helper_port=helper_port,
         )
@@ -331,10 +300,22 @@ class AudioCaptureMixin(LiveHost):
 
     def _begin_capture_playback(
         self, context: Payload, previous_state: Payload, *, capture_id: str, helper_port: int
-    ) -> None:
+    ) -> Generator[None, None, None]:
         try:
+            if not same(
+                self._find_audio_capture_device_on_track(context["capture_track"]),
+                context["helper_device"],
+            ):
+                raise ValueError("Capture helper changed while awaiting acknowledgement")
             if context["scope"] == "session_clip":
-                slot = context["trigger_track"].clip_slots[context["clip_index"]]
+                track = get_track_by_index(self._song, context["track_index"])
+                slot = track.clip_slots[context["clip_index"]]
+                if (
+                    not same(track, context["trigger_track"])
+                    or not slot.has_clip
+                    or not same(slot.clip, context["trigger_clip"])
+                ):
+                    raise ValueError("Capture target changed while awaiting acknowledgement")
                 previous_state["clip_was_playing"] = slot.clip.is_playing
                 slot.fire()
             elif not self._song.is_playing:
@@ -342,7 +323,7 @@ class AudioCaptureMixin(LiveHost):
         except Exception:
             # The helper has started but playback failed. Stop this capture only.
             try:
-                self._send_audio_capture_helper_command(
+                yield from self._send_audio_capture_helper_command(
                     {"action": "stop", "capture_id": capture_id},
                     helper_port=helper_port,
                     timeout=0.5,
@@ -351,10 +332,10 @@ class AudioCaptureMixin(LiveHost):
                 pass
             raise
 
-    def _start_audio_capture(self, params: Payload) -> Payload:
+    def _start_audio_capture(self, params: Payload) -> Steps:
         capture_id = params.get("capture_id")
         file_path = params.get("file_path")
-        helper_port = int(params.get("helper_port", DEFAULT_HELPER_PORT))
+        helper_port = port_number(params.get("helper_port", DEFAULT_HELPER_PORT))
         if not capture_id:
             raise ValueError("capture_id is required")
         if not file_path or not os.path.isabs(file_path):
@@ -362,7 +343,7 @@ class AudioCaptureMixin(LiveHost):
 
         context = self._get_audio_capture_context(params)
         capture_track = context["capture_track"]
-        helper_device, warnings = self._ensure_audio_capture_helper(
+        helper_device, warnings = yield from self._ensure_audio_capture_helper(
             capture_track,
             helper_port=helper_port,
             relocate=False,
@@ -377,7 +358,12 @@ class AudioCaptureMixin(LiveHost):
             "track_index": context["track_index"],
             "clip_index": context["clip_index"],
         }
-        helper_result = self._send_audio_capture_helper_command(
+        context["helper_device"] = helper_device
+        if context["scope"] == "session_clip":
+            context["trigger_clip"] = (
+                context["trigger_track"].clip_slots[context["clip_index"]].clip
+            )
+        helper_result = yield from self._send_audio_capture_helper_command(
             {
                 "action": "start",
                 "capture_id": capture_id,
@@ -386,11 +372,12 @@ class AudioCaptureMixin(LiveHost):
             },
             helper_port=helper_port,
         )
-        self._begin_capture_playback(
+        yield from self._begin_capture_playback(
             context, previous_state, capture_id=capture_id, helper_port=helper_port
         )
         self._get_audio_capture_states()[capture_id] = {
             "previous_state": previous_state,
+            "trigger_clip": context.get("trigger_clip"),
             "file_path": file_path,
             "helper_port": helper_port,
         }
@@ -409,16 +396,16 @@ class AudioCaptureMixin(LiveHost):
             "warnings": warnings,
         }
 
-    def _finish_audio_capture(self, params: Payload) -> Payload:
+    def _finish_audio_capture(self, params: Payload) -> Steps:
         states = self._get_audio_capture_states()
         capture_id = params.get("capture_id")
-        helper_port = int(params.get("helper_port", DEFAULT_HELPER_PORT))
+        helper_port = port_number(params.get("helper_port", DEFAULT_HELPER_PORT))
         warnings = []
         restore: Payload = {}
 
-        state = states.pop(capture_id, None) if capture_id is not None else None
+        state = states.get(capture_id) if capture_id is not None else None
         try:
-            self._send_audio_capture_helper_command(
+            yield from self._send_audio_capture_helper_command(
                 {"action": "stop", "capture_id": capture_id},
                 helper_port=helper_port,
                 timeout=1.0,
@@ -426,10 +413,11 @@ class AudioCaptureMixin(LiveHost):
         except RuntimeError as e:
             warnings.append("Helper stop failed: " + str(e))
 
-        if not state:
+        if not state or capture_id is None:
             warnings.append("No active capture state found for " + str(capture_id))
             return {"capture_id": capture_id, "warnings": warnings, "restore": restore}
 
+        states.pop(capture_id, None)
         previous_state = state.get("previous_state", {})
         try:
             if previous_state.get("scope") == "session_clip":
@@ -438,7 +426,9 @@ class AudioCaptureMixin(LiveHost):
                 if not previous_state.get("clip_was_playing") and 0 <= clip_index < len(
                     track.clip_slots
                 ):
-                    if track.clip_slots[clip_index].has_clip:
+                    if track.clip_slots[clip_index].has_clip and same(
+                        track.clip_slots[clip_index].clip, state.get("trigger_clip")
+                    ):
                         track.clip_slots[clip_index].clip.stop()
                         restore["clip_stopped"] = True
 

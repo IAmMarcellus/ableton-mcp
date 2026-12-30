@@ -1,0 +1,2672 @@
+{
+  "schema_version": 1,
+  "tools": [
+    {
+      "name": "session_control",
+      "description": "Control session-level operations.",
+      "required_top_level": [
+        "action"
+      ],
+      "optional_top_level": [
+        "params"
+      ],
+      "top_level_enums": {},
+      "params_location": "params",
+      "actions": [
+        {
+          "name": "get_info",
+          "description": "Get detailed information about the current Ableton session.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "set_tempo",
+          "description": "Set the tempo.",
+          "required_top_level": [],
+          "required_params": [
+            "tempo"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "start_playback",
+          "description": "Start playback.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "stop_playback",
+          "description": "Stop playback.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "continue_playing",
+          "description": "Continue Arrangement playback.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "set_playhead",
+          "description": "Set playhead position in bars.",
+          "required_top_level": [],
+          "required_params": [
+            "time"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "jump_by",
+          "description": "Jump playhead by bars.",
+          "required_top_level": [],
+          "required_params": [
+            "bars"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "get_cue_points",
+          "description": "Get Arrangement cue points.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "jump_to_cue_point",
+          "description": "Jump to cue point by index.",
+          "required_top_level": [],
+          "required_params": [
+            "index"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "set_loop_range",
+          "description": "Set Arrangement loop range in bars.",
+          "required_top_level": [],
+          "required_params": [
+            "start",
+            "length"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "set_loop_enabled",
+          "description": "Enable or disable Arrangement looping.",
+          "required_top_level": [],
+          "required_params": [
+            "enabled"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "get_transport",
+          "description": "Read supported song settings and transport.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "set_song_settings",
+          "description": "Preflight and change supported song settings.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [
+            "tempo",
+            "signature_numerator",
+            "signature_denominator",
+            "metronome",
+            "overdub",
+            "arrangement_overdub",
+            "groove_amount",
+            "swing_amount",
+            "root_note",
+            "scale_mode"
+          ],
+          "required_any_params": [
+            [
+              "tempo",
+              "signature_numerator",
+              "signature_denominator",
+              "metronome",
+              "overdub",
+              "arrangement_overdub",
+              "groove_amount",
+              "swing_amount",
+              "root_note",
+              "scale_mode"
+            ]
+          ],
+          "param_enums": {}
+        },
+        {
+          "name": "stop_all_clips",
+          "description": "Request a quantized stop across Session clips.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "switch_to_arrangement_view",
+          "description": "Show the Arrangement.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "get_locators",
+          "description": "Read named locators and IDs.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "create_locator",
+          "description": "Create or rename a locator at a bar position while stopped.",
+          "required_top_level": [],
+          "required_params": [
+            "time",
+            "name"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "jump_to_cue",
+          "description": "Seek to a verified locator while stopped.",
+          "required_top_level": [],
+          "required_params": [
+            "cue_index",
+            "cue_id"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        }
+      ],
+      "examples": []
+    },
+    {
+      "name": "track_management",
+      "description": "Manage existing tracks.",
+      "required_top_level": [
+        "action"
+      ],
+      "optional_top_level": [
+        "track_index",
+        "params"
+      ],
+      "top_level_enums": {},
+      "params_location": "params",
+      "actions": [
+        {
+          "name": "get_info",
+          "description": "Run track action get_info.",
+          "required_top_level": [
+            "track_index"
+          ],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "arm",
+          "description": "Run track action arm.",
+          "required_top_level": [
+            "track_index"
+          ],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "disarm",
+          "description": "Run track action disarm.",
+          "required_top_level": [
+            "track_index"
+          ],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "mute",
+          "description": "Run track action mute.",
+          "required_top_level": [
+            "track_index"
+          ],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "unmute",
+          "description": "Run track action unmute.",
+          "required_top_level": [
+            "track_index"
+          ],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "solo",
+          "description": "Run track action solo.",
+          "required_top_level": [
+            "track_index"
+          ],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "unsolo",
+          "description": "Run track action unsolo.",
+          "required_top_level": [
+            "track_index"
+          ],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "ungroup",
+          "description": "Run track action ungroup.",
+          "required_top_level": [
+            "track_index"
+          ],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "get_group_info",
+          "description": "Run track action get_group_info.",
+          "required_top_level": [
+            "track_index"
+          ],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "set_name",
+          "description": "Set track name.",
+          "required_top_level": [
+            "track_index"
+          ],
+          "required_params": [
+            "name"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "set_volume",
+          "description": "Set track volume.",
+          "required_top_level": [
+            "track_index"
+          ],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [
+            [
+              "volume",
+              "value"
+            ]
+          ],
+          "param_enums": {}
+        },
+        {
+          "name": "set_pan",
+          "description": "Set track pan.",
+          "required_top_level": [
+            "track_index"
+          ],
+          "required_params": [
+            "pan"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "group",
+          "description": "Group multiple tracks.",
+          "required_top_level": [],
+          "required_params": [
+            "track_indices"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        }
+      ],
+      "examples": []
+    },
+    {
+      "name": "track_creation",
+      "description": "Create new tracks.",
+      "required_top_level": [
+        "track_type"
+      ],
+      "optional_top_level": [
+        "name"
+      ],
+      "top_level_enums": {
+        "track_type": [
+          "midi",
+          "audio",
+          "return"
+        ]
+      },
+      "params_location": "params",
+      "actions": [],
+      "examples": [
+        {
+          "track_type": "midi",
+          "name": "Lead"
+        }
+      ]
+    },
+    {
+      "name": "browser_navigation",
+      "description": "Navigate the Ableton browser.",
+      "required_top_level": [
+        "action"
+      ],
+      "optional_top_level": [
+        "params"
+      ],
+      "top_level_enums": {},
+      "params_location": "params",
+      "actions": [
+        {
+          "name": "get_tree",
+          "description": "Get browser category tree.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [
+            "category_type"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "get_items_at_path",
+          "description": "Get browser items at a path.",
+          "required_top_level": [],
+          "required_params": [
+            "path"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "search_browser",
+          "description": "Find items by name, returning concrete URIs and search limits.",
+          "required_top_level": [],
+          "required_params": [
+            "query"
+          ],
+          "optional_params": [
+            "category",
+            "max_depth",
+            "max_nodes",
+            "max_results",
+            "max_ms"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "get_browser_folders",
+          "description": "Inspect a bounded browser subtree.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [
+            "path",
+            "max_depth",
+            "max_nodes",
+            "max_ms"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        }
+      ],
+      "examples": []
+    },
+    {
+      "name": "browser_loading",
+      "description": "Load instruments and effects from concrete Ableton browser URIs.",
+      "required_top_level": [
+        "action"
+      ],
+      "optional_top_level": [
+        "params"
+      ],
+      "top_level_enums": {},
+      "params_location": "params",
+      "actions": [
+        {
+          "name": "load_instrument_or_effect",
+          "description": "Load an instrument or effect.",
+          "required_top_level": [],
+          "required_params": [
+            "track_index",
+            "uri"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "ensure_playable_instrument",
+          "description": "Check whether a MIDI track has a playable device without loading anything.",
+          "required_top_level": [],
+          "required_params": [
+            "track_index",
+            "role",
+            "note_pitches"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {
+            "role": [
+              "drums",
+              "melodic"
+            ]
+          }
+        },
+        {
+          "name": "load_drum_kit",
+          "description": "Load a rack and the first loadable kit at this path.",
+          "required_top_level": [],
+          "required_params": [
+            "track_index",
+            "rack_uri",
+            "kit_path"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        }
+      ],
+      "examples": [
+        {
+          "action": "load_instrument_or_effect",
+          "params": {
+            "track_index": 0,
+            "uri": "query:Synths#Simpler"
+          }
+        }
+      ]
+    },
+    {
+      "name": "drum_rack_management",
+      "description": "Create Drum Racks and manage specific pad contents using concrete Ableton browser URIs.",
+      "required_top_level": [
+        "action",
+        "track_index"
+      ],
+      "optional_top_level": [
+        "rack_device_index",
+        "params"
+      ],
+      "top_level_enums": {},
+      "params_location": "params",
+      "actions": [
+        {
+          "name": "create",
+          "description": "Create a blank Drum Rack and optionally populate pads.",
+          "required_top_level": [],
+          "required_params": [
+            "pads"
+          ],
+          "optional_params": [
+            "rack_uri",
+            "name"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "update_pads",
+          "description": "Set, clear, or copy Drum Rack pads on an existing rack.",
+          "required_top_level": [],
+          "required_params": [
+            "operations"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "inspect",
+          "description": "Inspect Drum Rack pads, chains, and devices.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [
+            "notes",
+            "include_empty"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        }
+      ],
+      "examples": [
+        {
+          "action": "create",
+          "track_index": 0,
+          "params": {
+            "pads": [
+              {
+                "note": 36,
+                "uri": "query:Drums#Kick",
+                "mode": "replace"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "clip_management",
+      "description": "Manage Session View clips.",
+      "required_top_level": [
+        "action",
+        "track_index",
+        "clip_index"
+      ],
+      "optional_top_level": [
+        "params"
+      ],
+      "top_level_enums": {},
+      "params_location": "params",
+      "actions": [
+        {
+          "name": "get_info",
+          "description": "Get clip information.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "create",
+          "description": "Create a clip.",
+          "required_top_level": [],
+          "required_params": [
+            "length"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "fire",
+          "description": "Fire a clip.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "stop",
+          "description": "Stop a clip.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "set_name",
+          "description": "Set clip name.",
+          "required_top_level": [],
+          "required_params": [
+            "name"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "set_length",
+          "description": "Set clip length.",
+          "required_top_level": [],
+          "required_params": [
+            "length"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "set_loop",
+          "description": "Set clip loop state.",
+          "required_top_level": [],
+          "required_params": [
+            "loop"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "get_program_change",
+          "description": "Get MIDI Bank/Sub-bank/Program Change values.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "set_program_change",
+          "description": "Set MIDI Bank/Sub-bank/Program Change values.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [
+            "bank",
+            "sub_bank",
+            "program",
+            "name"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "send_program_change",
+          "description": "Set Program Change values and fire the clip.",
+          "required_top_level": [],
+          "required_params": [
+            "program"
+          ],
+          "optional_params": [
+            "bank",
+            "sub_bank",
+            "length",
+            "name"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        }
+      ],
+      "examples": []
+    },
+    {
+      "name": "native_program_change",
+      "description": "Send MIDI Bank/Sub-bank/Program Change using Ableton Live's native MIDI clip fields.",
+      "required_top_level": [
+        "action"
+      ],
+      "optional_top_level": [
+        "track_index",
+        "params"
+      ],
+      "top_level_enums": {},
+      "params_location": "params",
+      "actions": [
+        {
+          "name": "status",
+          "description": "Inspect reserved native Program Change clip availability.",
+          "required_top_level": [
+            "track_index"
+          ],
+          "required_params": [],
+          "optional_params": [
+            "reserved_name_prefix"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "send",
+          "description": "Create/reuse a reserved MIDI clip, set native Program Change values, and fire it.",
+          "required_top_level": [
+            "track_index"
+          ],
+          "required_params": [
+            "program"
+          ],
+          "optional_params": [
+            "bank",
+            "sub_bank",
+            "clip_index",
+            "slot_policy",
+            "length",
+            "name",
+            "reserved_name_prefix"
+          ],
+          "required_any_params": [],
+          "param_enums": {
+            "slot_policy": [
+              "reserved_empty",
+              "requested"
+            ]
+          }
+        }
+      ],
+      "examples": []
+    },
+    {
+      "name": "notes_management",
+      "description": "Manage MIDI notes in Session View clips.",
+      "required_top_level": [
+        "action",
+        "track_index",
+        "clip_index"
+      ],
+      "optional_top_level": [
+        "params"
+      ],
+      "top_level_enums": {},
+      "params_location": "params",
+      "actions": [
+        {
+          "name": "get_notes",
+          "description": "Get notes.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "add_notes",
+          "description": "Add notes.",
+          "required_top_level": [],
+          "required_params": [
+            "notes"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "remove_notes",
+          "description": "Remove notes by range.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [
+            "from_time",
+            "time_span",
+            "from_pitch",
+            "pitch_span"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "clear_notes",
+          "description": "Clear notes.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "replace_notes",
+          "description": "Replace notes.",
+          "required_top_level": [],
+          "required_params": [
+            "notes"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "get_addressed_notes",
+          "description": "Read note IDs, target_id, clip_id and extended fields. Times in bars.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "modify_notes",
+          "description": "Edit by note_id and changed fields only. Use start and length in bars.",
+          "required_top_level": [],
+          "required_params": [
+            "target_id",
+            "clip_id",
+            "notes"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "add_extended_notes",
+          "description": "Add notes including probability, velocity_deviation and release_velocity.",
+          "required_top_level": [],
+          "required_params": [
+            "target_id",
+            "clip_id",
+            "notes"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        }
+      ],
+      "examples": []
+    },
+    {
+      "name": "arrangement_clip_management",
+      "description": "Manage Arrangement View clips and notes.",
+      "required_top_level": [
+        "action",
+        "track_index"
+      ],
+      "optional_top_level": [
+        "params"
+      ],
+      "top_level_enums": {},
+      "params_location": "params",
+      "actions": [
+        {
+          "name": "list_clips",
+          "description": "List Arrangement clips.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "create_midi_clip",
+          "description": "Create Arrangement MIDI clip.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [
+            "start_time",
+            "length"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "duplicate_to_arrangement",
+          "description": "Duplicate Session clip to Arrangement.",
+          "required_top_level": [],
+          "required_params": [
+            "clip_index"
+          ],
+          "optional_params": [
+            "destination_time"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "get_notes",
+          "description": "Get Arrangement clip notes.",
+          "required_top_level": [],
+          "required_params": [
+            "clip_index"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "add_notes",
+          "description": "Add Arrangement clip notes.",
+          "required_top_level": [],
+          "required_params": [
+            "clip_index",
+            "notes"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "remove_notes",
+          "description": "Remove Arrangement clip notes.",
+          "required_top_level": [],
+          "required_params": [
+            "clip_index"
+          ],
+          "optional_params": [
+            "from_time",
+            "time_span",
+            "from_pitch",
+            "pitch_span"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "clear_notes",
+          "description": "Clear Arrangement clip notes.",
+          "required_top_level": [],
+          "required_params": [
+            "clip_index"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "replace_notes",
+          "description": "Replace Arrangement clip notes.",
+          "required_top_level": [],
+          "required_params": [
+            "clip_index",
+            "notes"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "delete_clip",
+          "description": "Delete Arrangement clip.",
+          "required_top_level": [],
+          "required_params": [
+            "clip_index"
+          ],
+          "optional_params": [
+            "target_id",
+            "clip_id"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "set_name",
+          "description": "Set Arrangement clip name.",
+          "required_top_level": [],
+          "required_params": [
+            "clip_index",
+            "name"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "get_addressed_notes",
+          "description": "Read note IDs, target_id, clip_id and extended fields. Times in bars.",
+          "required_top_level": [],
+          "required_params": [
+            "clip_index"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "modify_notes",
+          "description": "Edit by note_id and changed fields only. Use start and length in bars.",
+          "required_top_level": [],
+          "required_params": [
+            "clip_index",
+            "target_id",
+            "clip_id",
+            "notes"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "add_extended_notes",
+          "description": "Add notes including probability, velocity_deviation and release_velocity.",
+          "required_top_level": [],
+          "required_params": [
+            "clip_index",
+            "target_id",
+            "clip_id",
+            "notes"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        }
+      ],
+      "examples": []
+    },
+    {
+      "name": "routing_management",
+      "description": "Manage track routing and sends.",
+      "required_top_level": [
+        "action",
+        "track_index"
+      ],
+      "optional_top_level": [
+        "params"
+      ],
+      "top_level_enums": {},
+      "params_location": "params",
+      "actions": [
+        {
+          "name": "get_sends",
+          "description": "Get sends.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "set_send",
+          "description": "Set send level.",
+          "required_top_level": [],
+          "required_params": [
+            "send_index",
+            "level"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "get_routing_info",
+          "description": "Get routing information.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "get_input_routing",
+          "description": "Get input routing.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "set_input_routing",
+          "description": "Set input routing.",
+          "required_top_level": [],
+          "required_params": [
+            "input_type"
+          ],
+          "optional_params": [
+            "input_channel"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "set_sidechain",
+          "description": "Set sidechain routing.",
+          "required_top_level": [],
+          "required_params": [
+            "device_index",
+            "sidechain_track_index"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "get_sidechain",
+          "description": "Get sidechain routing.",
+          "required_top_level": [],
+          "required_params": [
+            "device_index"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        }
+      ],
+      "examples": []
+    },
+    {
+      "name": "recording_control",
+      "description": "Control recording.",
+      "required_top_level": [
+        "action"
+      ],
+      "optional_top_level": [
+        "params"
+      ],
+      "top_level_enums": {},
+      "params_location": "params",
+      "actions": [
+        {
+          "name": "start",
+          "description": "Recording action start.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "stop",
+          "description": "Recording action stop.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "get_status",
+          "description": "Recording action get_status.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "get_recording_length",
+          "description": "Recording action get_recording_length.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        }
+      ],
+      "examples": []
+    },
+    {
+      "name": "device_parameters",
+      "description": "Control device parameters.",
+      "required_top_level": [
+        "action",
+        "track_index",
+        "device_index"
+      ],
+      "optional_top_level": [
+        "params"
+      ],
+      "top_level_enums": {},
+      "params_location": "params",
+      "actions": [
+        {
+          "name": "get",
+          "description": "Get device parameters.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "set",
+          "description": "Set a parameter.",
+          "required_top_level": [],
+          "required_params": [
+            "value"
+          ],
+          "optional_params": [],
+          "required_any_params": [
+            [
+              "parameter_name",
+              "parameter_index"
+            ]
+          ],
+          "param_enums": {}
+        },
+        {
+          "name": "get_plugin_presets",
+          "description": "Get host-exposed plugin preset list.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "select_plugin_preset",
+          "description": "Select a host-exposed plugin preset.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [
+            [
+              "preset_index",
+              "preset_name"
+            ]
+          ],
+          "param_enums": {}
+        },
+        {
+          "name": "get_common",
+          "description": "Get common parameters.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "set_by_type",
+          "description": "Set parameter by type.",
+          "required_top_level": [],
+          "required_params": [
+            "parameter_type",
+            "value"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "search",
+          "description": "Search parameters.",
+          "required_top_level": [],
+          "required_params": [
+            "search_term"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "get_suggestions",
+          "description": "Get parameter suggestions.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "set_macro",
+          "description": "Set macro value.",
+          "required_top_level": [],
+          "required_params": [
+            "macro_number",
+            "value"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "set_musical",
+          "description": "Set parameter using musical units.",
+          "required_top_level": [],
+          "required_params": [
+            "parameter_name",
+            "value"
+          ],
+          "optional_params": [
+            "unit"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "get_schema",
+          "description": "Get device parameter schema.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "get_musical_values",
+          "description": "Get current musical parameter values.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "validate_musical_value",
+          "description": "Validate musical parameter value.",
+          "required_top_level": [],
+          "required_params": [
+            "parameter_name",
+            "value"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        }
+      ],
+      "examples": []
+    },
+    {
+      "name": "midi_program_change",
+      "description": "Send MIDI Bank/Sub-bank/Program Change through the AbletonMCP Max for Live bridge.",
+      "required_top_level": [
+        "action"
+      ],
+      "optional_top_level": [
+        "track_index",
+        "params"
+      ],
+      "top_level_enums": {},
+      "params_location": "params",
+      "actions": [
+        {
+          "name": "status",
+          "description": "Check Program Change bridge helper status.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [
+            "helper_port"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "ensure_bridge",
+          "description": "Ensure the Program Change bridge is loaded before the target device.",
+          "required_top_level": [
+            "track_index"
+          ],
+          "required_params": [
+            "target_device_index"
+          ],
+          "optional_params": [
+            "load_if_missing",
+            "helper_port",
+            "helper_timeout"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "send",
+          "description": "Send Bank/Sub-bank/Program Change to the target device.",
+          "required_top_level": [
+            "track_index"
+          ],
+          "required_params": [
+            "target_device_index",
+            "program"
+          ],
+          "optional_params": [
+            "bank",
+            "sub_bank",
+            "channel",
+            "load_if_missing",
+            "helper_port",
+            "helper_timeout"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        }
+      ],
+      "examples": []
+    },
+    {
+      "name": "device_effects",
+      "description": "Control common effect parameters.",
+      "required_top_level": [
+        "action",
+        "track_index",
+        "device_index"
+      ],
+      "optional_top_level": [
+        "params"
+      ],
+      "top_level_enums": {},
+      "params_location": "params",
+      "actions": [
+        {
+          "name": "set_reverb_amount",
+          "description": "Set reverb amount.",
+          "required_top_level": [],
+          "required_params": [
+            "amount"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "set_delay_time",
+          "description": "Set delay time.",
+          "required_top_level": [],
+          "required_params": [
+            "time_ms"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "set_filter_cutoff",
+          "description": "Set filter cutoff.",
+          "required_top_level": [],
+          "required_params": [
+            "frequency"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        }
+      ],
+      "examples": []
+    },
+    {
+      "name": "eq_control",
+      "description": "Control EQ Eight parameters and presets.",
+      "required_top_level": [
+        "action",
+        "track_index",
+        "device_index"
+      ],
+      "optional_top_level": [
+        "params"
+      ],
+      "top_level_enums": {},
+      "params_location": "params",
+      "actions": [
+        {
+          "name": "set_band",
+          "description": "Set EQ band.",
+          "required_top_level": [],
+          "required_params": [
+            "band_index"
+          ],
+          "optional_params": [
+            "frequency",
+            "gain",
+            "q",
+            "resonance",
+            "filter_type",
+            "type"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "set_global",
+          "description": "Set global EQ parameters.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [
+            "scale",
+            "mode",
+            "oversampling"
+          ],
+          "required_any_params": [],
+          "param_enums": {
+            "mode": [
+              "stereo",
+              "l/r",
+              "m/s"
+            ]
+          }
+        },
+        {
+          "name": "apply_preset",
+          "description": "Apply EQ preset.",
+          "required_top_level": [],
+          "required_params": [
+            "preset_type"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "apply_device_preset",
+          "description": "Apply device preset.",
+          "required_top_level": [],
+          "required_params": [
+            "preset_name"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "get_available_presets",
+          "description": "Get EQ and device presets.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "set_band_musical",
+          "description": "Set EQ band using musical units.",
+          "required_top_level": [],
+          "required_params": [
+            "band_index"
+          ],
+          "optional_params": [
+            "frequency",
+            "gain",
+            "q",
+            "filter_type"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        }
+      ],
+      "examples": []
+    },
+    {
+      "name": "clip_automation",
+      "description": "Control clip automation envelopes.",
+      "required_top_level": [
+        "action",
+        "track_index",
+        "clip_index"
+      ],
+      "optional_top_level": [
+        "params"
+      ],
+      "top_level_enums": {},
+      "params_location": "params",
+      "actions": [
+        {
+          "name": "get_envelope",
+          "description": "Get clip envelope.",
+          "required_top_level": [],
+          "required_params": [
+            "device_name",
+            "parameter_name"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "set_envelope",
+          "description": "Set clip envelope.",
+          "required_top_level": [],
+          "required_params": [
+            "device_name",
+            "parameter_name",
+            "envelope_points"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "clear_envelope",
+          "description": "Clear clip envelope.",
+          "required_top_level": [],
+          "required_params": [
+            "device_name",
+            "parameter_name"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        }
+      ],
+      "examples": []
+    },
+    {
+      "name": "arrangement_automation",
+      "description": "Control Arrangement automation.",
+      "required_top_level": [
+        "action",
+        "track_index"
+      ],
+      "optional_top_level": [
+        "params"
+      ],
+      "top_level_enums": {},
+      "params_location": "params",
+      "actions": [
+        {
+          "name": "get",
+          "description": "Get automation.",
+          "required_top_level": [],
+          "required_params": [
+            "device_name",
+            "parameter_name"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "set",
+          "description": "Set automation.",
+          "required_top_level": [],
+          "required_params": [
+            "device_name",
+            "parameter_name",
+            "envelope_points"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "clear",
+          "description": "Clear automation.",
+          "required_top_level": [],
+          "required_params": [
+            "device_name",
+            "parameter_name"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "draw_curve",
+          "description": "Draw automation curve.",
+          "required_top_level": [],
+          "required_params": [
+            "device_name",
+            "parameter_name",
+            "start_time",
+            "end_time",
+            "start_value",
+            "end_value"
+          ],
+          "optional_params": [
+            "curve_type",
+            "num_points"
+          ],
+          "required_any_params": [],
+          "param_enums": {
+            "curve_type": [
+              "linear",
+              "exponential",
+              "logarithmic",
+              "s_curve"
+            ]
+          }
+        },
+        {
+          "name": "add_points",
+          "description": "Add automation points.",
+          "required_top_level": [],
+          "required_params": [
+            "device_name",
+            "parameter_name",
+            "points"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        }
+      ],
+      "examples": []
+    },
+    {
+      "name": "automation_recording",
+      "description": "Control automation recording.",
+      "required_top_level": [
+        "action"
+      ],
+      "optional_top_level": [
+        "params"
+      ],
+      "top_level_enums": {},
+      "params_location": "params",
+      "actions": [
+        {
+          "name": "start",
+          "description": "Start automation recording.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [
+            "track_index"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "stop",
+          "description": "Stop automation recording.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "get_status",
+          "description": "Get automation recording status.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        }
+      ],
+      "examples": []
+    },
+    {
+      "name": "audio_capture",
+      "description": "Capture rendered Ableton audio to WAV.",
+      "required_top_level": [
+        "action"
+      ],
+      "optional_top_level": [
+        "params"
+      ],
+      "top_level_enums": {},
+      "params_location": "params",
+      "actions": [
+        {
+          "name": "status",
+          "description": "Check capture helper status.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [
+            "helper_port"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "capture_master",
+          "description": "Capture master output.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [
+            "output_dir",
+            "output_path",
+            "duration_beats",
+            "max_duration_seconds",
+            "tail_seconds",
+            "post_roll_seconds",
+            "helper_port",
+            "helper_ready_timeout_seconds",
+            "file_timeout_seconds",
+            "record_scope"
+          ],
+          "required_any_params": [],
+          "param_enums": {
+            "record_scope": [
+              "master"
+            ]
+          }
+        },
+        {
+          "name": "capture_session_clip",
+          "description": "Capture a Session View clip.",
+          "required_top_level": [],
+          "required_params": [
+            "track_index",
+            "clip_index"
+          ],
+          "optional_params": [
+            "record_scope",
+            "output_dir",
+            "output_path",
+            "duration_beats",
+            "max_duration_seconds",
+            "tail_seconds",
+            "post_roll_seconds",
+            "helper_port",
+            "helper_ready_timeout_seconds",
+            "file_timeout_seconds"
+          ],
+          "required_any_params": [],
+          "param_enums": {
+            "record_scope": [
+              "master",
+              "track"
+            ]
+          }
+        }
+      ],
+      "examples": []
+    },
+    {
+      "name": "runtime_info",
+      "description": "Inspect runtime capabilities and policy.",
+      "required_top_level": [
+        "action"
+      ],
+      "optional_top_level": [
+        "params"
+      ],
+      "top_level_enums": {},
+      "params_location": "params",
+      "actions": [
+        {
+          "name": "status",
+          "description": "Inspect the installed Remote Script, optional integrations and effective permissions.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "offline",
+          "description": "Inspect local dependencies without contacting Live.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        }
+      ],
+      "examples": []
+    },
+    {
+      "name": "project_state",
+      "description": "Read bounded project state. Use returned IDs for guarded edits.",
+      "required_top_level": [
+        "action"
+      ],
+      "optional_top_level": [
+        "params"
+      ],
+      "top_level_enums": {},
+      "params_location": "params",
+      "actions": [
+        {
+          "name": "get_tracks_overview",
+          "description": "Read compact track summaries.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [
+            "offset",
+            "limit"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "get_structure",
+          "description": "Inspect tracks and scenes.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [
+            "offset",
+            "limit"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "get_target_identity",
+          "description": "Resolve current track, scene or clip and slot IDs.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [
+            "track_index",
+            "track_type",
+            "scene_index",
+            "clip_index",
+            "location"
+          ],
+          "required_any_params": [],
+          "param_enums": {
+            "location": [
+              "session",
+              "arrangement"
+            ]
+          }
+        },
+        {
+          "name": "get_session_snapshot",
+          "description": "Inspect both views, mixer and devices. Request notes and parameters only as needed.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [
+            "include_notes",
+            "include_params",
+            "offset",
+            "limit"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "check_arrangement_sync",
+          "description": "Check clip starts, overlaps and gaps against the meter.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [
+            "bar_beats"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        }
+      ],
+      "examples": []
+    },
+    {
+      "name": "structure_management",
+      "description": "Guarded structural edits. Read identities before writing.",
+      "required_top_level": [
+        "action"
+      ],
+      "optional_top_level": [
+        "params"
+      ],
+      "top_level_enums": {},
+      "params_location": "params",
+      "actions": [
+        {
+          "name": "create_track",
+          "description": "Insert a track. Optional first MIDI clip length in bars.",
+          "required_top_level": [],
+          "required_params": [
+            "kind"
+          ],
+          "optional_params": [
+            "index",
+            "name",
+            "clip_length"
+          ],
+          "required_any_params": [],
+          "param_enums": {
+            "kind": [
+              "midi",
+              "audio"
+            ]
+          }
+        },
+        {
+          "name": "create_scene",
+          "description": "Create a scene.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [
+            "name",
+            "index"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "rename_scene",
+          "description": "Rename a scene.",
+          "required_top_level": [],
+          "required_params": [
+            "scene_index",
+            "scene_id",
+            "name"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "duplicate_scene",
+          "description": "Duplicate a scene.",
+          "required_top_level": [],
+          "required_params": [
+            "scene_index",
+            "scene_id"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "delete_scene",
+          "description": "Delete a scene when enabled.",
+          "required_top_level": [],
+          "required_params": [
+            "scene_index",
+            "scene_id"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "duplicate_track",
+          "description": "Duplicate a track.",
+          "required_top_level": [],
+          "required_params": [
+            "track_index",
+            "target_id"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "delete_track",
+          "description": "Delete a track when enabled.",
+          "required_top_level": [],
+          "required_params": [
+            "track_index",
+            "target_id"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "rename_track",
+          "description": "Rename a verified track.",
+          "required_top_level": [],
+          "required_params": [
+            "track_index",
+            "target_id",
+            "name"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "duplicate_clip",
+          "description": "Copy a Session clip into an empty slot.",
+          "required_top_level": [],
+          "required_params": [
+            "track_index",
+            "target_id",
+            "clip_index",
+            "clip_id",
+            "destination_index",
+            "destination_slot_id"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "delete_clip",
+          "description": "Delete a verified Session clip when enabled.",
+          "required_top_level": [],
+          "required_params": [
+            "track_index",
+            "target_id",
+            "clip_index",
+            "clip_id"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "rename_clip",
+          "description": "Rename a verified Session clip.",
+          "required_top_level": [],
+          "required_params": [
+            "track_index",
+            "target_id",
+            "clip_index",
+            "clip_id",
+            "name"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "create_audio_clip",
+          "description": "Import a local audio file into an empty audio slot.",
+          "required_top_level": [],
+          "required_params": [
+            "track_index",
+            "target_id",
+            "clip_index",
+            "slot_id",
+            "path"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        }
+      ],
+      "examples": []
+    },
+    {
+      "name": "mixer_control",
+      "description": "Address track, return or master by track_type. With explicit return use its local index.",
+      "required_top_level": [
+        "action"
+      ],
+      "optional_top_level": [
+        "params"
+      ],
+      "top_level_enums": {},
+      "params_location": "params",
+      "actions": [
+        {
+          "name": "get_mixer_state",
+          "description": "Read levels, sends, meters and identity.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [
+            "track_index",
+            "track_type"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "set_track_mixer",
+          "description": "Set volume or volume_db (number or silence), panning, sends or switches.",
+          "required_top_level": [],
+          "required_params": [
+            "track_index",
+            "target_id"
+          ],
+          "optional_params": [
+            "track_type",
+            "volume",
+            "volume_db",
+            "panning",
+            "sends",
+            "mute",
+            "solo",
+            "arm",
+            "exclusive_solo"
+          ],
+          "required_any_params": [
+            [
+              "volume",
+              "volume_db",
+              "panning",
+              "sends",
+              "mute",
+              "solo",
+              "arm",
+              "exclusive_solo"
+            ]
+          ],
+          "param_enums": {}
+        },
+        {
+          "name": "get_track_routing",
+          "description": "Read exact route names.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [
+            "track_index",
+            "track_type"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "set_track_routing",
+          "description": "Change one routing type or channel and reread before dependent changes.",
+          "required_top_level": [],
+          "required_params": [
+            "track_index",
+            "target_id"
+          ],
+          "optional_params": [
+            "track_type",
+            "input_type",
+            "input_channel",
+            "output_type",
+            "output_channel"
+          ],
+          "required_any_params": [
+            [
+              "input_type",
+              "input_channel",
+              "output_type",
+              "output_channel"
+            ]
+          ],
+          "param_enums": {}
+        }
+      ],
+      "examples": []
+    },
+    {
+      "name": "rack_control",
+      "description": "Use device_path arrays alternating device and chain indices. Read IDs first.",
+      "required_top_level": [
+        "action"
+      ],
+      "optional_top_level": [
+        "params"
+      ],
+      "top_level_enums": {},
+      "params_location": "params",
+      "actions": [
+        {
+          "name": "get_device_chain",
+          "description": "Inspect nested devices, parameters and IDs.",
+          "required_top_level": [],
+          "required_params": [
+            "track_index"
+          ],
+          "optional_params": [
+            "track_type"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "get_rack",
+          "description": "Inspect rack chains.",
+          "required_top_level": [],
+          "required_params": [
+            "track_index",
+            "device_path"
+          ],
+          "optional_params": [
+            "track_type"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "get_simpler",
+          "description": "Read Simpler sample and controls.",
+          "required_top_level": [],
+          "required_params": [
+            "track_index",
+            "device_path"
+          ],
+          "optional_params": [
+            "track_type"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "set_device_parameter_value",
+          "description": "Supply exactly one native or displayed value.",
+          "required_top_level": [],
+          "required_params": [
+            "track_index",
+            "target_id",
+            "device_path",
+            "device_id",
+            "parameter_index",
+            "parameter_id"
+          ],
+          "optional_params": [
+            "track_type",
+            "value",
+            "display_value"
+          ],
+          "required_any_params": [
+            [
+              "value",
+              "display_value"
+            ]
+          ],
+          "param_enums": {}
+        },
+        {
+          "name": "set_rack_chain",
+          "description": "Set chain controls.",
+          "required_top_level": [],
+          "required_params": [
+            "track_index",
+            "target_id",
+            "device_path",
+            "device_id",
+            "chain_index",
+            "chain_id"
+          ],
+          "optional_params": [
+            "track_type",
+            "mute",
+            "solo",
+            "volume",
+            "panning"
+          ],
+          "required_any_params": [
+            [
+              "mute",
+              "solo",
+              "volume",
+              "panning"
+            ]
+          ],
+          "param_enums": {}
+        },
+        {
+          "name": "edit_simpler",
+          "description": "Change supported Simpler settings.",
+          "required_top_level": [],
+          "required_params": [
+            "track_index",
+            "target_id",
+            "device_path",
+            "device_id"
+          ],
+          "optional_params": [
+            "track_type",
+            "voices",
+            "retrigger",
+            "playback_mode"
+          ],
+          "required_any_params": [
+            [
+              "voices",
+              "retrigger",
+              "playback_mode"
+            ]
+          ],
+          "param_enums": {}
+        },
+        {
+          "name": "map_rack_magnitude",
+          "description": "Map nested blend controls to Macro 1 if supported.",
+          "required_top_level": [],
+          "required_params": [
+            "track_index",
+            "target_id",
+            "device_path",
+            "device_id"
+          ],
+          "optional_params": [
+            "track_type",
+            "macro_name"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        }
+      ],
+      "examples": []
+    },
+    {
+      "name": "midi_transform",
+      "description": "Preview edits offline without modifying Live.",
+      "required_top_level": [
+        "action"
+      ],
+      "optional_top_level": [
+        "params"
+      ],
+      "top_level_enums": {},
+      "params_location": "params",
+      "actions": [
+        {
+          "name": "preview",
+          "description": "Times in bars. ops supports transpose, scale, quantize, swing, offset, role_offsets, velocity, articulation and seeded humanize.",
+          "required_top_level": [],
+          "required_params": [
+            "notes",
+            "ops",
+            "clip_length"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        }
+      ],
+      "examples": []
+    },
+    {
+      "name": "audio_analysis",
+      "description": "Local file analysis. Estimates are heuristic. Loopback requires explicit input selection.",
+      "required_top_level": [
+        "action"
+      ],
+      "optional_top_level": [
+        "params"
+      ],
+      "top_level_enums": {},
+      "params_location": "params",
+      "actions": [
+        {
+          "name": "analyze_file",
+          "description": "Analyze a local audio file.",
+          "required_top_level": [],
+          "required_params": [
+            "path"
+          ],
+          "optional_params": [
+            "start_s",
+            "end_s",
+            "bpm"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "analyze_capture",
+          "description": "Measure a local audio capture.",
+          "required_top_level": [],
+          "required_params": [
+            "path"
+          ],
+          "optional_params": [
+            "start_s",
+            "end_s",
+            "bpm"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "compare",
+          "description": "Compare a mix against a local reference.",
+          "required_top_level": [],
+          "required_params": [
+            "path",
+            "reference_path"
+          ],
+          "optional_params": [
+            "start_s",
+            "end_s",
+            "bpm"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "release_recording",
+          "description": "Release an owned temporary recording after saving a copy.",
+          "required_top_level": [],
+          "required_params": [
+            "path"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "list_inputs",
+          "description": "List available macOS loopback inputs.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "record_loopback",
+          "description": "Record up to 30 seconds from an explicitly selected input.",
+          "required_top_level": [],
+          "required_params": [
+            "device"
+          ],
+          "optional_params": [
+            "seconds"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        }
+      ],
+      "examples": []
+    },
+    {
+      "name": "session_feedback",
+      "description": "User-directed local feedback only. Consent is set outside the model.",
+      "required_top_level": [
+        "action"
+      ],
+      "optional_top_level": [
+        "params"
+      ],
+      "top_level_enums": {},
+      "params_location": "params",
+      "actions": [
+        {
+          "name": "status",
+          "description": "Read consent and storage status.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "configure",
+          "description": "Set retention limits only.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [
+            "retention_days",
+            "max_events"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "history",
+          "description": "Read recent local events.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [
+            "limit"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "clear",
+          "description": "Clear local history.",
+          "required_top_level": [],
+          "required_params": [],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "submit_intent",
+          "description": "Record a goal.",
+          "required_top_level": [],
+          "required_params": [
+            "text"
+          ],
+          "optional_params": [
+            "level"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "rate_last_action",
+          "description": "Rate an action from 1 to 5.",
+          "required_top_level": [],
+          "required_params": [
+            "rating"
+          ],
+          "optional_params": [
+            "tags",
+            "note"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "reject_last_action",
+          "description": "Record a rejection.",
+          "required_top_level": [],
+          "required_params": [
+            "reason"
+          ],
+          "optional_params": [],
+          "required_any_params": [],
+          "param_enums": {}
+        },
+        {
+          "name": "prefer_candidate",
+          "description": "Compare two candidates.",
+          "required_top_level": [],
+          "required_params": [
+            "candidate_a",
+            "candidate_b",
+            "winner"
+          ],
+          "optional_params": [
+            "reason"
+          ],
+          "required_any_params": [],
+          "param_enums": {
+            "winner": [
+              "a",
+              "b",
+              "tie"
+            ]
+          }
+        },
+        {
+          "name": "record_audition",
+          "description": "Record whether an audition was kept.",
+          "required_top_level": [],
+          "required_params": [
+            "uri",
+            "kept"
+          ],
+          "optional_params": [
+            "search_query",
+            "dwell_ms"
+          ],
+          "required_any_params": [],
+          "param_enums": {}
+        }
+      ],
+      "examples": []
+    }
+  ]
+}

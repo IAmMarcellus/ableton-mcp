@@ -1,6 +1,7 @@
 """Live samples operations."""
 
 from ..host import BrowserClient, Payload
+from ..production_core import Steps
 from ..utils import get_track_by_index
 from .session_clips import slot_at
 
@@ -22,7 +23,7 @@ class SamplesMixin(BrowserClient):
 
     def _load_simpler_with_sample(
         self, track_index: int, sample_path: str, device_type: str = "Simpler"
-    ) -> Payload:
+    ) -> Steps:
         """Load a Simpler or Sampler device with an audio sample"""
         try:
             track = get_track_by_index(self._song, track_index)
@@ -39,7 +40,7 @@ class SamplesMixin(BrowserClient):
             self.log_message(f"Loading {device_type} device with URI: {device_uri}")
 
             # Use the browser loading functionality to actually load the device
-            browser_result = self._load_browser_item(track_index, device_uri)
+            browser_result = yield from self._load_browser_item(track_index, device_uri)
 
             # Return comprehensive result including device loading status
             result = {

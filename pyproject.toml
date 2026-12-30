@@ -19,6 +19,9 @@ dependencies = [
     "flask>=2.0.0",
 ]
 
+[project.optional-dependencies]
+analysis = ["numpy>=1.24", "scipy>=1.10", "soundfile>=0.12"]
+
 [project.scripts]
 ableton-mcp = "ableton_mcp.cli.app:main"
 

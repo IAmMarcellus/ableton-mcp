@@ -95,7 +95,11 @@ def test_write_failure_reaches_the_wire_without_retry(command, method):
     envelope = Mock(spec=["clear_all", "insert_step"])
     getattr(envelope, method).side_effect = RuntimeError("Live rejected write")
     response = Surface(command, envelope).send(envelope_points=[{"time": 1, "value": 0.2}])
-    assert response == {"status": "error", "message": "Live rejected write"}
+    assert response == {
+        "status": "error",
+        "message": "Live rejected write",
+        "error": {"code": "execution_failed", "command": command, "details": {}},
+    }
     envelope.clear_all.assert_called_once_with()
     assert envelope.insert_step.call_count == (1 if method == "insert_step" else 0)
 

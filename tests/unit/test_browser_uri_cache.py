@@ -4,6 +4,7 @@ import pytest
 
 from AbletonMCP_Remote_Script import browser as browser_module
 from AbletonMCP_Remote_Script.browser import BrowserMixin
+from tests.helpers.live import complete
 
 
 class FakeBrowserItem:
@@ -37,10 +38,16 @@ def test_resolve_browser_item_by_uri_reuses_cached_item():
     browser = SimpleNamespace(children=[item])
     harness = BrowserHarness(browser)
 
-    assert harness._resolve_browser_item_by_uri("query:Drums#Kick", require_loadable=True) is item
+    assert (
+        complete(harness._resolve_browser_item_by_uri("query:Drums#Kick", require_loadable=True))
+        is item
+    )
     first_lookup_calls = harness.find_calls
 
-    assert harness._resolve_browser_item_by_uri("query:Drums#Kick", require_loadable=True) is item
+    assert (
+        complete(harness._resolve_browser_item_by_uri("query:Drums#Kick", require_loadable=True))
+        is item
+    )
     assert harness.find_calls == first_lookup_calls
 
 
@@ -52,7 +59,7 @@ def test_resolve_browser_item_by_uri_evicts_stale_cached_item():
     harness._browser_uri_cache["query:Drums#Kick"] = stale_item
 
     assert (
-        harness._resolve_browser_item_by_uri("query:Drums#Kick", require_loadable=True)
+        complete(harness._resolve_browser_item_by_uri("query:Drums#Kick", require_loadable=True))
         is fresh_item
     )
     assert harness._browser_uri_cache["query:Drums#Kick"] is fresh_item
@@ -64,7 +71,7 @@ def test_resolve_browser_item_by_uri_rejects_non_loadable_items_when_required():
     harness = BrowserHarness(browser)
 
     with pytest.raises(ValueError, match="not loadable"):
-        harness._resolve_browser_item_by_uri("query:Drums#Folder", require_loadable=True)
+        complete(harness._resolve_browser_item_by_uri("query:Drums#Folder", require_loadable=True))
 
     assert "query:Drums#Folder" not in harness._browser_uri_cache
 
@@ -103,7 +110,9 @@ def test_a_search_that_matches_nothing_is_cut_off_rather_than_walking_forever(mo
     harness = BrowserHarness(_deep_tree(depth=4, breadth=6))
 
     with pytest.raises(ValueError, match="was stopped after its budget"):
-        harness._resolve_browser_item_by_uri("query:Audio Effects#Delay", require_loadable=True)
+        complete(
+            harness._resolve_browser_item_by_uri("query:Audio Effects#Delay", require_loadable=True)
+        )
 
 
 def test_the_wall_clock_stops_a_search_even_when_nodes_remain(monkeypatch):
@@ -117,7 +126,7 @@ def test_the_wall_clock_stops_a_search_even_when_nodes_remain(monkeypatch):
     harness = BrowserHarness(_deep_tree(depth=3, breadth=3))
 
     with pytest.raises(ValueError, match="was stopped after its budget"):
-        harness._resolve_browser_item_by_uri("query:Audio Effects#Delay")
+        complete(harness._resolve_browser_item_by_uri("query:Audio Effects#Delay"))
 
 
 def test_the_node_budget_is_what_stops_it_and_it_stops_promptly():
@@ -125,7 +134,11 @@ def test_the_node_budget_is_what_stops_it_and_it_stops_promptly():
     harness = BrowserHarness(_deep_tree(depth=5, breadth=5))
 
     assert (
-        harness._find_browser_item_by_uri(harness.browser, "query:Nothing#Matches", budget=budget)
+        complete(
+            harness._find_browser_item_by_uri(
+                harness.browser, "query:Nothing#Matches", budget=budget
+            )
+        )
         is None
     )
     assert budget.exhausted
@@ -146,7 +159,7 @@ def test_an_ordinary_miss_still_reports_not_found_not_a_budget_stop():
     )
 
     with pytest.raises(ValueError, match="not found"):
-        harness._resolve_browser_item_by_uri("query:Drums#Missing")
+        complete(harness._resolve_browser_item_by_uri("query:Drums#Missing"))
 
 
 def test_the_named_category_is_searched_before_the_others():
@@ -183,7 +196,9 @@ def test_a_hit_short_circuits_and_leaves_the_budget_unspent():
     budget = browser_module._BrowserSearchBudget()
 
     assert (
-        harness._find_browser_item_by_uri(harness.browser, "query:Drums#Kick", budget=budget)
+        complete(
+            harness._find_browser_item_by_uri(harness.browser, "query:Drums#Kick", budget=budget)
+        )
         is item
     )
     assert not budget.exhausted

@@ -46,6 +46,19 @@ def parse_args(args: list[str] | None = None) -> argparse.Namespace:
         "install", help="Install the Ableton Live Remote Script", allow_abbrev=False
     )
     install.add_argument("--ableton-path", help="Path to Live's MIDI Remote Scripts directory")
+    install.add_argument(
+        "--user-library", help="Existing Ableton User Library for Remote Scripts and Max devices"
+    )
+    install.add_argument(
+        "--list-targets",
+        action="store_true",
+        help="Only report available targets, installed copies and versions",
+    )
+    install.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Only show the selected destination and version comparison",
+    )
     install.add_argument("--force", action="store_true", help="Replace a previous installation")
     install.add_argument(
         "--restart",
@@ -98,7 +111,14 @@ def main() -> None:
         show_info()
     elif args.command == "install":
         try:
-            install_remote_script(args.ableton_path, args.force, restart=args.restart)
+            install_remote_script(
+                args.ableton_path,
+                args.force,
+                restart=args.restart,
+                user_library=args.user_library,
+                list_targets=args.list_targets,
+                dry_run=args.dry_run,
+            )
         except (OSError, RuntimeError) as exc:
             raise SystemExit(f"Installation failed. {exc}") from exc
     else:

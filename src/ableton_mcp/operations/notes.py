@@ -78,7 +78,7 @@ def _write(client: CommandClient, arguments: Arguments, *, replace: bool) -> str
     command = "add_notes_to_arrangement_clip" if clip.arrangement else "add_notes_to_clip"
     payload = {**clip.address(), "notes": converted}
     # Clear and add are separate edits. Reject known failures before deleting any notes.
-    encode_command(command, payload)
+    encode_command(command, payload, max_request_bytes=getattr(client, "max_request_bytes", None))
     if replace:
         clip.clear(client)
     if converted:

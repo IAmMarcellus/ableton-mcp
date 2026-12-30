@@ -17,8 +17,9 @@ Run a focused test by name, for example `.venv-dev/bin/python -m pytest -q tests
 ## Pick a fixture
 
 - Use `tests/helpers/live.py` for songs, tracks, clips, devices and immediate scheduling. Simulate a delayed callback separately when testing timeouts.
-- Use `FakeClient` in `tests/helpers/operations.py` to check exact command order and connection ownership. `tests/contracts/test_operations.py` invokes the registered adapters for all 108 actions and three track types. The two unsupported recording queries must fail before checkout.
-- `tests/contracts/test_registration.py` compares all 21 registered schemas and their order with `tests/fixtures/schemas_v1.json`. It inspects the factory without running stdio.
+- Use `FakeClient` in `tests/helpers/operations.py` to check exact command order and connection ownership. `tests/contracts/test_operations.py` invokes the registered adapters for the original selectors and three track types. The production examples and runtime permission cases cover the additions, including capability rejection before the first write. The two unsupported recording queries must fail before checkout.
+- `tests/contracts/test_registration.py` compares the registered schemas and their order with `tests/fixtures/schemas_v1.json`. It inspects the factory without running stdio.
+- `tests/unit/test_command_queue.py` drives the display queue from the test thread. `tests/unit/test_negotiation.py` checks legacy peers, permission refresh and replacement sockets. Use synthetic safety files for policy tests.
 - `tests/unit/test_installer.py` exercises copying in temporary directories with a fake restart callback. Keep real installation and process management out of tests.
 
 ## Reproduce the CI matrix

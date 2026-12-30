@@ -49,6 +49,7 @@ def _apply(
         encode_command(
             "set_device_parameter",
             parameter_payload(arguments, edit.parameter, edit.value),
+            max_request_bytes=getattr(ableton, "max_request_bytes", None),
         )
 
     changes: list[str] = []
@@ -217,9 +218,14 @@ def apply_preset(ableton: CommandClient, arguments: Arguments) -> str:
     preset = EQ_PRESETS[name]
     changes: list[str] = []
     edits: list[_Edit] = []
+    if name == "reset_all_bands":
+        edits.extend(_Edit(f"{i} Filter On A", 0.0, "Off") for i in range(1, 9))
+        changes.append("all off")
     for config in preset["bands"]:
         band = config["band"]
         band_edits = _band_edits(band, config)
+        if name in FILTER_ALIASES and name != "flat":
+            edits.append(_Edit(f"{band + 1} Filter On A", 1.0, "On"))
         edits.extend(band_edits)
         details = ", ".join(edit.description for edit in band_edits)
         changes.append(f"Band {band + 1}: {details or 'configured'}")

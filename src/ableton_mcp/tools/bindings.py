@@ -2,9 +2,11 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from functools import partial
 
 from ableton_mcp.contracts.catalog import BY_NAME
 from ableton_mcp.contracts.models import ActionSpec, ToolSpec
+from ableton_mcp.contracts.production import ADDITIONS, EXTENSIONS
 from ableton_mcp.operations import (
     arrangement,
     arrangement_automation,
@@ -21,6 +23,7 @@ from ableton_mcp.operations import (
     midi_program_change,
     native_program_change,
     notes,
+    production,
     recording,
     routing,
     session,
@@ -51,6 +54,15 @@ OPERATIONS: dict[str, Mapping[str, Operation | None]] = {
     "track_management": tracks.ACTIONS,
     "track_creation": track_creation.ACTIONS,
 }
+
+
+OFFLINE = {"midi_transform", "audio_analysis", "session_feedback"}
+NEW_ACTIONS = {**EXTENSIONS, **{spec["name"]: spec["actions"] for spec in ADDITIONS}}
+for _tool_name, _actions in NEW_ACTIONS.items():
+    OPERATIONS[_tool_name] = {
+        **OPERATIONS.get(_tool_name, {}),
+        **{item["name"]: partial(production.run, _tool_name, item["name"]) for item in _actions},
+    }
 
 
 @dataclass(frozen=True, slots=True)

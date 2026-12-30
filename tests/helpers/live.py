@@ -1,7 +1,10 @@
 """Small stand-ins for Live objects shared by the offline host tests."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from types import SimpleNamespace
+from typing import TypeVar
+
+_T = TypeVar("_T")
 
 
 def run_scheduled(delay: int, task: Callable[[], None]) -> None:
@@ -69,3 +72,21 @@ class FakeSong:
         self.scenes.insert(index, object())
         for track in self.tracks:
             track.clip_slots.insert(index, FakeClipSlot())
+
+
+def complete(steps: Generator[None, None, _T]) -> _T:
+    """Advance a fake host command through bounded display ticks."""
+    try:
+        for _ in range(1024):
+            assert next(steps) is None
+    except StopIteration as done:
+        return done.value
+    finally:
+        steps.close()
+    raise AssertionError("Host operation did not finish within 1024 ticks")
+
+
+def immediate(value: _T) -> Generator[None, None, _T]:
+    """Stand in for a host generator whose response is already ready."""
+    yield from ()
+    return value

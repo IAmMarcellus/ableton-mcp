@@ -1,8 +1,11 @@
 """Lifecycle of the control surface loaded by Ableton Live."""
 
+import logging
 import socket
 import threading
-from typing import TYPE_CHECKING, List, Optional, TypeVar
+import uuid
+from contextlib import suppress
+from typing import TYPE_CHECKING, Optional, Set, TypeVar
 
 from _Framework.ControlSurface import ControlSurface
 
@@ -14,6 +17,8 @@ from .dispatch import process_command
 from .drum_rack import DrumRackMixin
 from .host import Payload
 from .midi_program_change import MidiProgramChangeMixin
+from .production_core import Identities
+from .scheduling import MAX_PENDING, MainThreadQueue
 from .session import SessionMixin
 from .track import TrackMixin
 from .transport import handle_client
@@ -30,6 +35,7 @@ else:
 
 
 HOST, DEFAULT_PORT = get_ableton_connection_details()
+_LOG = logging.getLogger(__name__)
 
 
 class AbletonMCP(
@@ -52,7 +58,11 @@ class AbletonMCP(
 
         # Socket server for communication
         self.server: Optional[socket.socket] = None
-        self.client_threads: List[threading.Thread] = []
+        self._clients: Set[socket.socket] = set()
+        self._client_lock = threading.Lock()
+        self._command_queue = MainThreadQueue(self.log_message)
+        self._production_instance = uuid.uuid4().hex
+        self._production_identities: Optional[Identities] = None
         self.server_thread: Optional[threading.Thread] = None
         self.running = False
 
@@ -72,36 +82,35 @@ class AbletonMCP(
         self.show_message("AbletonMCP: Listening for commands on port " + str(DEFAULT_PORT))
 
     @override
+    def update_display(self) -> None:
+        super().update_display()
+        self._command_queue.tick()
+
+    @override
     def disconnect(self) -> None:
         """Called when Ableton closes or the control surface is removed"""
         self.log_message("AbletonMCP disconnecting...")
         self.running = False
 
-        # Signal all threads to shutdown gracefully
+        from .observer import stop_observing
+
         self.shutdown_event.set()
-        if hasattr(self, "_browser_uri_cache"):
-            self._browser_uri_cache.clear()
-
-        # Stop the server
+        self._command_queue.shutdown()
+        stop_observing(self)
+        self._production_identities = None
+        self._browser_uri_cache.clear()
         if self.server:
-            try:
+            with suppress(OSError):
                 self.server.close()
-            except OSError:
-                pass
 
-        # Wait for the server thread to exit
-        if self.server_thread and self.server_thread.is_alive():
-            self.server_thread.join(2.0)  # Slightly longer timeout
-            if self.server_thread.is_alive():
-                self.log_message("Warning: Server thread did not exit cleanly")
-
-        # Join all client threads with timeout
-        for client_thread in self.client_threads[:]:
-            if client_thread.is_alive():
-                client_thread.join(1.0)  # Give them time to cleanup
-                if client_thread.is_alive():
-                    self.log_message("Warning: Client thread did not exit cleanly")
-
+        # Wake idle readers. Never join workers on the Live thread.
+        with self._client_lock:
+            clients = tuple(self._clients)
+        for client in clients:
+            with suppress(OSError):
+                client.shutdown(socket.SHUT_RDWR)
+            with suppress(OSError):
+                client.close()
         ControlSurface.disconnect(self)
         self.log_message("AbletonMCP disconnected")
 
@@ -125,46 +134,44 @@ class AbletonMCP(
 
     def _server_thread(self) -> None:
         """Server thread implementation - handles client connections"""
-        try:
-            self.log_message("Server thread started")
-            # Set a timeout to allow regular checking of running flag and shutdown event
-            server = self.server
-            if server is None:
-                return
-            server.settimeout(1.0)
-
-            while self.running and not self.shutdown_event.is_set():
-                try:
-                    client, addr = server.accept()
-                    self.log_message("Client connected from " + str(addr))
-
-                    # Create a new thread to handle this client (no longer daemon)
-                    client_thread = threading.Thread(target=self._handle_client, args=(client,))
-                    client_thread.start()
-
-                    # Keep track of client threads
-                    self.client_threads.append(client_thread)
-
-                    # More aggressive cleanup of finished threads
-                    self.client_threads = [t for t in self.client_threads if t.is_alive()]
-
-                except socket.timeout:
-                    # Timeout is expected, just continue the loop to check shutdown event
+        server = self.server
+        if server is None:
+            return
+        server.settimeout(1.0)
+        while not self.shutdown_event.is_set():
+            try:
+                client, _ = server.accept()
+            except socket.timeout:
+                continue
+            except OSError:
+                if not self.shutdown_event.is_set():
+                    _LOG.warning("Error accepting Live client")
+                break
+            with self._client_lock:
+                if self.shutdown_event.is_set() or len(self._clients) >= MAX_PENDING:
+                    client.close()
                     continue
-                except (OSError, RuntimeError) as e:
-                    if (
-                        self.running and not self.shutdown_event.is_set()
-                    ):  # Only log if we're still supposed to be running
-                        self.log_message("Error accepting client connection: " + str(e))
-                    break
+                self._clients.add(client)
+            try:
+                threading.Thread(target=self._handle_client, args=(client,), daemon=True).start()
+            except RuntimeError:
+                self._release_client(client)
+                client.close()
 
-        except (OSError, RuntimeError) as e:
-            self.log_message("Server thread error: " + str(e))
-        finally:
-            self.log_message("Server thread stopped")
+    def _release_client(self, client: socket.socket) -> None:
+        with self._client_lock:
+            self._clients.discard(client)
 
     def _handle_client(self, client: socket.socket) -> None:
-        handle_client(client, self.shutdown_event, self._process_command, self.log_message)
+        try:
+            handle_client(
+                client,
+                self.shutdown_event,
+                lambda command: process_command(self, command, client),
+                _LOG.debug,
+            )
+        finally:
+            self._release_client(client)
 
     def _process_command(self, command: Payload) -> Payload:
         return process_command(self, command)
