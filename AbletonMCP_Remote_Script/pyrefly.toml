@@ -1,0 +1,8 @@
+preset = "strict"
+python-version = "3.11"
+project-includes = ["**/*.py", "../typings/**/*.pyi"]
+search-path = ["..", "../typings"]
+
+[errors]
+unannotated-return = "error"
+no-any-return = "error"

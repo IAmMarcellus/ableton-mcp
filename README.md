@@ -1,210 +1,66 @@
-# AbletonMCP Enhanced - AI Control for Ableton Live
-[![smithery badge](https://smithery.ai/badge/@itsuzef/ableton-mcp)](https://smithery.ai/server/@itsuzef/ableton-mcp/deployments)
+# AbletonMCP
 
-This tool connects Ableton Live to AI assistants like Claude and Cursor through the Model Context Protocol (MCP), allowing you to control Ableton Live with natural language commands.
+AbletonMCP connects an MCP client to Ableton Live. The client starts a Python process over stdio. That process sends commands to a separate Remote Script running inside Live.
 
-## What You Can Do With This Tool
+Use it to inspect a set, work with tracks and routing, edit Session and Arrangement clips, load devices, adjust parameters and control playback. Changes can affect the open set. Start with a disposable copy.
 
-- Create and manipulate MIDI and audio tracks
-- Load instruments, effects, and sounds from Ableton's library
-- Create and edit MIDI clips with notes
-- Control playback (start, stop, fire clips)
-- Adjust device parameters (like EQ settings)
-- And much more!
+## Set up a local checkout
 
-## Quick Start Guide for Music Producers
+These deployment steps are for the person operating Live. Use Python 3.10 or later and [uv](https://docs.astral.sh/uv/). From the project root, sync the runtime environment and check the local catalog.
 
-### Option 1: Install via Smithery (Easiest)
-
-If you're using Claude Desktop, the easiest way to install is with Smithery:
-
-```bash
-npx -y @smithery/cli install @itsuzef/ableton-mcp --client claude
+```sh
+uv sync --locked
+uv run --locked ableton-mcp version
+uv run --locked ableton-mcp info
 ```
 
-This will automatically set up the MCP server in Claude Desktop. You'll still need to install the Ableton Remote Script (see Step 4 below).
+Save your work and close Live. Run `uv run --locked ableton-mcp install` to copy the Remote Script. To update an existing installation, add `--force`. To choose the directory, pass `--ableton-path` with the full path to Live's `MIDI Remote Scripts` folder.
 
-### Option 2: Manual Installation
+This checkout installs into a folder named `AbletonMCP`. Replacement overwrites that folder. Restarting Live is a separate step. The optional `--restart` flag requests a normal quit and relaunch. Earlier installers can terminate Live without saving.
 
-#### Step 1: Install Python (One-time setup)
+Open Live, select **AbletonMCP** under **Settings → Link, Tempo & MIDI → Control Surface**, and leave Input and Output set to **None**.
 
-If you don't have Python installed:
+### Max for Live helpers
 
-1. Download and install Python 3.10 or newer:
-   - For Mac: [Download Python](https://www.python.org/downloads/)
-   - For Windows: [Download Python](https://www.python.org/downloads/windows/)
+Audio capture and MIDI program changes use Max for Live devices. When the installer finds `~/Music/Ableton/User Library`, it copies each device and its JavaScript companion into that library. For a custom library, copy the matching `.amxd` and `.js` files from `AbletonMCP_Remote_Script/MaxForLive/` into these folders under your library.
 
-2. During installation, make sure to check "Add Python to PATH"
+| File stem | Destination |
+| --- | --- |
+| `AbletonMCP_AudioCapture` | `Presets/Audio Effects/Max Audio Effect/AbletonMCP/` |
+| `AbletonMCP_ProgramChange` | `Presets/MIDI Effects/Max MIDI Effect/AbletonMCP/` |
 
-#### Step 2: Install AbletonMCP (One-time setup)
-Open Terminal (Mac) or Command Prompt (Windows) and run these commands:
+### Connect a client
 
-```bash
-# Create a folder for AbletonMCP
-uv venv ableton-mcp-env
-
-# Activate the environment
-## On Mac/Linux:
-source ableton-mcp-env/bin/activate
-## On Windows:
-ableton-mcp-env\Scripts\activate
-
-# Install AbletonMCP
-uv pip install -e .
-```
-
-#### Step 3: Install the Ableton Remote Script (One-time setup)
-
-With the same Terminal/Command Prompt window open:
-
-```bash
-# Add 
-
-# Install the Remote Script to Ableton
-ableton-mcp install
-```
-
-If the automatic installation doesn't work, the tool will tell you where to manually place the files.
-
-#### Step 4: Set Up Ableton Live (One-time setup)
-
-1. Launch Ableton Live
-2. Go to Preferences → Link, Tempo & MIDI
-3. In the Control Surface dropdown, select "AbletonMCP_Remote_Script"
-4. Set Input and Output to "None"
-5. Click "OK" to save settings
-
-#### Step 5: Connect to Your AI Assistant
-
-#### For Claude Desktop:
-
-1. Go to Claude → Settings → Developer → Edit Config
-2. Add this to your `claude_desktop_config.json`:
+Give your MCP client the absolute path to the executable and the `server` argument. For clients with a JSON configuration, use the following structure.
 
 ```json
 {
-    "mcpServers": {
-        "AbletonMCP": {
-            "command": "PATH_TO_YOUR_ENVIRONMENT/bin/ableton-mcp",
-            "args": [
-                "server"
-            ]
-        }
+  "mcpServers": {
+    "AbletonMCP": {
+      "command": "/absolute/path/to/ableton-mcp/.venv/bin/ableton-mcp",
+      "args": ["server"]
     }
+  }
 }
 ```
 
-Replace `PATH_TO_YOUR_ENVIRONMENT` with the full path to where you created your environment. For example:
-- Mac: `/Users/yourusername/ableton-mcp-env`
-- Windows: `C:\Users\yourusername\ableton-mcp-env`
+On Windows the executable is `.venv\Scripts\ableton-mcp.exe`. Escape backslashes in JSON. Restart your client after updating server code. The client owns the stdio process. There is no HTTP endpoint to open.
 
-#### For Cursor:
+Try asking the client to list the current tracks and tempo. If it cannot reach Live, check the control surface selection and [connection troubleshooting](docs/development/debugging.md).
 
-1. Go to Cursor Settings → MCP
-2. Add this command:
+## Compatibility and limitations
 
-```
-PATH_TO_YOUR_ENVIRONMENT/bin/ableton-mcp server
-```
+- The v1 catalog covers 20 tools plus the `tool_contracts` discovery endpoint. The [catalog](src/ableton_mcp/contracts/catalog.py) lists the parameters for each action.
+- `recording_control` retains its legacy behavior. Start can prepare playback and stop acknowledges the request. Neither confirms a change to Live's recording state. The two recording queries are unsupported.
+- A single Remote Script request is limited to 4096 encoded bytes. Keep batches small. Replacing notes involves separate clear and add operations, so save your set first.
+- The Live socket defaults to loopback on TCP port 9877. Keep it local. See [debugging](docs/development/debugging.md) for WSL.
 
-Replace `PATH_TO_YOUR_ENVIRONMENT` as explained above.
+## Development
 
-#### Step 6 (Development Only): Run on Save
+Run `make setup` and `make verify` from a POSIX shell. The developer environment is separate from the runtime environment. The verification suite works without Live, Max or a running server.
 
-1. In settings change your **Marketplace Extension Gallery Service URL** to `https://marketplace.visualstudio.com/_apis/public/gallery` and your **Marketplace Gallery Item URL** to `https://marketplace.visualstudio.com/items`
-**Note:** Original values: `https://marketplace.windsurf.com/vscode/gallery` and `https://marketplace.windsurf.com/vscode/item`
-
-2. Install the [Run on Save](https://marketplace.visualstudio.com/items?itemName=pucelle.run-on-save) extension from the marketplace
-
-
-#### For Other AI Tools:
-
-Any AI tool that supports MCP can be connected by pointing it to the `ableton-mcp server` command in your environment.
-
-#### Step 6: Start Creating Music with AI!
-
-1. Open Ableton Live
-2. Open your AI assistant (Claude, Cursor, etc.)
-3. Start asking your AI to control Ableton!
-
-> **Note**: If you installed via Smithery (Option 1), you can skip steps 1-3 and 5 of the manual installation. You only need to install the Ableton Remote Script (Step 4) and then you're ready to go!
-
-## Example Commands to Try
-
-- "Create a new MIDI track with a synth bass instrument"
-- "Add reverb to track 1"
-- "Create a 4-bar MIDI clip with a simple melody"
-- "Create a drum rack on track 2 with kick, snare, and hat pads"
-- "Add a jazz chord progression to the clip in track 1"
-- "Set the tempo to 120 BPM"
-- "Play the clip in track 2"
-- "Apply a low cut EQ preset to track 1"
-
-## Troubleshooting
-
-### Connection Issues
-
-- **Make sure Ableton Live is running** before using AI commands
-- **Check that the Remote Script is enabled** in Ableton's MIDI preferences
-- **Restart both Ableton and your AI assistant** if you're having connection problems
-
-### Common Errors
-
-- **"Command not found"**: Make sure you've activated your environment with `source ableton-mcp-env/bin/activate` (Mac/Linux) or `ableton-mcp-env\Scripts\activate` (Windows)
-- **"Could not connect to Ableton"**: Ensure Ableton is running and the Remote Script is enabled
-- **"Remote Script not found"**: Try running `ableton-mcp install` again or follow the manual installation instructions
-
-### Getting Help
-
-If you're still having issues, check the [GitHub issues page](https://github.com/itsuzef/ableton-mcp/issues) or create a new issue with details about your problem.
-
-## Advanced Usage
-
-For those comfortable with command line tools, AbletonMCP offers additional commands:
-
-```bash
-# Show version information
-ableton-mcp version
-
-# Show available MCP functions
-ableton-mcp info
-
-# Start the server with custom host/port
-ableton-mcp server --host 127.0.0.1 --port 8080
-```
-
-## Development Workflow
-
-To streamline development, we've included a `dev_sync.sh` script that automates the "edit-install-restart-test" loop.
-
-### Automating Remote Script Updates
-
-If you're making changes to the `AbletonMCP_Remote_Script` or the MCP server code, run:
-
-```bash
-./dev_sync.sh
-```
-
-This script will:
-1. Reinstall the Remote Script to Ableton Live's MIDI Remote Scripts directory
-2. Force a restart of Ableton Live (macOS/WSL)
-3. Wait for the Remote Script to initialize
-4. Run diagnostic tests to verify the connection
-
-### Running Specific Tests
-
-You can also run a specific test file from the `tests/` directory:
-
-```bash
-./dev_sync.sh volume_control_test
-```
-
-This will perform the sync and then run `tests/volume_control_test.py`.
+Start with [AGENTS.md](AGENTS.md) for the code map, style rules, tests and change recipes.
 
 ## License
 
-No license is granted. All rights reserved. See the `LICENSE` file for details.
-
-## Disclaimer
-
-This is a third-party integration and not made by Ableton.
+All rights reserved. See [LICENSE](LICENSE) for the terms. This third-party integration is unaffiliated with Ableton.

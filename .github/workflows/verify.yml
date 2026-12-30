@@ -1,0 +1,21 @@
+name: Offline verification
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.10", "3.13"]
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.10.9"
+      - run: make setup
+      - run: make verify
+      - run: uv build --wheel --out-dir "$RUNNER_TEMP/wheels"
+      - run: uv run --no-project --isolated --with "$RUNNER_TEMP"/wheels/*.whl python -I scripts/check_wheel.py

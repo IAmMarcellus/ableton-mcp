@@ -14,20 +14,25 @@ classifiers = [
     "Operating System :: OS Independent",
 ]
 dependencies = [
-    "mcp[cli]>=1.3.0",
+    "mcp[cli]>=1.3.0,<2",
     "psutil>=7.0.0",
     "flask>=2.0.0",
 ]
 
 [project.scripts]
-ableton-mcp = "MCP_Server.cli:main"
+ableton-mcp = "ableton_mcp.cli.app:main"
 
 [build-system]
 requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
-include = ["MCP_Server*", "AbletonMCP_Remote_Script*"]
+where = ["src", "."]
+include = ["ableton_mcp", "ableton_mcp.*", "MCP_Server*", "AbletonMCP_Remote_Script*"]
+namespaces = false
+
+[tool.setuptools.package-dir]
+ableton_mcp = "src/ableton_mcp"
 
 [tool.setuptools.package-data]
 AbletonMCP_Remote_Script = ["MaxForLive/*"]
@@ -35,3 +40,91 @@ AbletonMCP_Remote_Script = ["MaxForLive/*"]
 [project.urls]
 "Homepage" = "https://github.com/itsuzef/ableton-mcp"
 "Bug Tracker" = "https://github.com/itsuzef/ableton-mcp/issues"
+
+[dependency-groups]
+dev = [
+    "hypothesis>=6.135",
+    "import-linter>=2.1",
+    "pyrefly==1.5.3",
+    "pytest>=8.4.1",
+    "types-psutil>=7",
+    "ruff>=0.12.10",
+]
+
+[tool.uv]
+default-groups = []
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+extend-exclude = ["ableton-mcp-env"]
+src = ["src", "."]
+
+[tool.ruff.lint]
+select = [
+    "E4", "E7", "E9", "F", "I", "UP", "B", "C4", "PIE", "DTZ", "ASYNC",
+    "PLE", "PGH003", "PGH004", "RUF006", "RUF012", "RUF100", "BLE001",
+    "C901", "TID252", "PT011", "PT012", "RUF043",
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[tool.ruff.lint.per-file-ignores]
+"AbletonMCP_Remote_Script/**/*.py" = ["TID252", "UP"]
+"AbletonMCP_Remote_Script/**/*.pyi" = ["TID252", "UP"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.pyrefly]
+project-includes = ["src/**/*.py", "MCP_Server/**/*.py"]
+search-path = ["src", "."]
+python-version = "3.10"
+preset = "strict"
+
+[tool.pyrefly.errors]
+unannotated-return = "error"
+no-any-return = "error"
+
+[tool.pytest.ini_options]
+testpaths = ["tests/unit", "tests/contracts", "tests/integration"]
+pythonpath = ["src", "."]
+python_files = ["test_*.py"]
+addopts = "--strict-markers --strict-config"
+
+[tool.importlinter]
+root_packages = ["ableton_mcp", "MCP_Server", "AbletonMCP_Remote_Script"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "composition, adapters, operations and independent foundations"
+type = "layers"
+layers = [
+    "ableton_mcp.cli",
+    "ableton_mcp.server",
+    "ableton_mcp.tools",
+    "ableton_mcp.operations | ableton_mcp.contracts",
+    "ableton_mcp.domain | ableton_mcp.transport",
+]
+
+[[tool.importlinter.contracts]]
+name = "the Remote Script is independently deployable"
+type = "independence"
+modules = ["ableton_mcp", "AbletonMCP_Remote_Script"]
+
+[[tool.importlinter.contracts]]
+name = "legacy imports flow only toward the new implementation"
+type = "forbidden"
+source_modules = ["ableton_mcp", "AbletonMCP_Remote_Script"]
+forbidden_modules = ["MCP_Server"]
+
+[[tool.importlinter.contracts]]
+name = "domain calculations do not use framework or I/O adapters"
+type = "forbidden"
+source_modules = ["ableton_mcp.domain", "ableton_mcp.contracts"]
+forbidden_modules = ["mcp", "socket", "psutil", "flask", "subprocess", "Live", "_Framework", "live_host"]
