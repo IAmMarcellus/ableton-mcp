@@ -73,13 +73,17 @@ def cancellation_scope(*, temporary: bool = False) -> Generator[None, None, None
         _ACTIVE.reset(token)
 
 
+def _ffmpeg() -> str | None:
+    return shutil.which("ffmpeg") if sys.platform == "darwin" else None
+
+
 def available() -> bool:
-    return sys.platform == "darwin" and shutil.which("ffmpeg") is not None
+    return _ffmpeg() is not None
 
 
 def _run(args: list[str], timeout: float) -> subprocess.CompletedProcess[str]:
-    binary = shutil.which("ffmpeg")
-    if sys.platform != "darwin" or not binary:
+    binary = _ffmpeg()
+    if not binary:
         raise RuntimeError("Loopback requires macOS and ffmpeg with AVFoundation")
     capture = _ACTIVE.get() or _Capture()
     with _LOCK:
