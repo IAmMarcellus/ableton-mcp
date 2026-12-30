@@ -627,6 +627,206 @@
     "title": "native_program_changeArguments",
     "type": "object"
   },
+  "runtime_info": {
+    "properties": {
+      "action": {
+        "title": "Action",
+        "type": "string"
+      },
+      "params": {
+        "anyOf": [
+          {
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Params"
+      }
+    },
+    "required": [
+      "action"
+    ],
+    "title": "runtime_infoArguments",
+    "type": "object"
+  },
+  "project_state": {
+    "properties": {
+      "action": {
+        "title": "Action",
+        "type": "string"
+      },
+      "params": {
+        "anyOf": [
+          {
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Params"
+      }
+    },
+    "required": [
+      "action"
+    ],
+    "title": "project_stateArguments",
+    "type": "object"
+  },
+  "structure_management": {
+    "properties": {
+      "action": {
+        "title": "Action",
+        "type": "string"
+      },
+      "params": {
+        "anyOf": [
+          {
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Params"
+      }
+    },
+    "required": [
+      "action"
+    ],
+    "title": "structure_managementArguments",
+    "type": "object"
+  },
+  "mixer_control": {
+    "properties": {
+      "action": {
+        "title": "Action",
+        "type": "string"
+      },
+      "params": {
+        "anyOf": [
+          {
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Params"
+      }
+    },
+    "required": [
+      "action"
+    ],
+    "title": "mixer_controlArguments",
+    "type": "object"
+  },
+  "rack_control": {
+    "properties": {
+      "action": {
+        "title": "Action",
+        "type": "string"
+      },
+      "params": {
+        "anyOf": [
+          {
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Params"
+      }
+    },
+    "required": [
+      "action"
+    ],
+    "title": "rack_controlArguments",
+    "type": "object"
+  },
+  "midi_transform": {
+    "properties": {
+      "action": {
+        "title": "Action",
+        "type": "string"
+      },
+      "params": {
+        "anyOf": [
+          {
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Params"
+      }
+    },
+    "required": [
+      "action"
+    ],
+    "title": "midi_transformArguments",
+    "type": "object"
+  },
+  "audio_analysis": {
+    "properties": {
+      "action": {
+        "title": "Action",
+        "type": "string"
+      },
+      "params": {
+        "anyOf": [
+          {
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Params"
+      }
+    },
+    "required": [
+      "action"
+    ],
+    "title": "audio_analysisArguments",
+    "type": "object"
+  },
+  "session_feedback": {
+    "properties": {
+      "action": {
+        "title": "Action",
+        "type": "string"
+      },
+      "params": {
+        "anyOf": [
+          {
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Params"
+      }
+    },
+    "required": [
+      "action"
+    ],
+    "title": "session_feedbackArguments",
+    "type": "object"
+  },
   "tool_contracts": {
     "properties": {},
     "title": "tool_contractsArguments",

@@ -34,6 +34,8 @@ def test_browser_navigation_contract_matches_handler_actions():
     actions = {action["name"] for action in contract["actions"]}
 
     assert actions == {
+        "search_browser",
+        "get_browser_folders",
         "get_tree",
         "get_items_at_path",
     }
@@ -45,6 +47,7 @@ def test_browser_loading_contract_matches_handler_actions():
 
     assert actions == {
         "load_instrument_or_effect",
+        "load_drum_kit",
         "ensure_playable_instrument",
     }
 

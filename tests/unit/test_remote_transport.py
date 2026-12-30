@@ -57,16 +57,19 @@ def _request(byte_count: int) -> bytes:
     return start + b"x" * (byte_count - len(start) - len(end)) + end
 
 
-def test_exact_request_byte_limit_is_accepted() -> None:
-    request = _request(4096)
-    client, dispatch = _exchange(request[:2048], request[2048:])
+@pytest.mark.parametrize("size", [4096, 4097, transport.MAX_REQUEST_BYTES])
+def test_exact_request_byte_limit_is_accepted(size) -> None:
+    request = _request(size)
+    client, dispatch = _exchange(
+        *(request[start : start + 65536] for start in range(0, size, 65536))
+    )
     dispatch.assert_called_once()
     assert _response(client)["status"] == "success"
 
 
 @pytest.mark.parametrize(
     "data",
-    [_request(4097), _request(4097)[:4096], b'{"type":', b'{"type":"\xff"}', b"[]", b"{bad}"],
+    [_request(4097)[:4096], b'{"type":', b'{"type":"\xff"}', b"[]", b"{bad}"],
 )
 def test_reject_invalid_payload_without_dispatch(data: bytes) -> None:
     client, dispatch = _exchange(data)
@@ -122,3 +125,25 @@ def test_shutdown_during_receive_prevents_late_dispatch():
     transport.handle_client(client, shutdown, dispatch, Mock())
     dispatch.assert_not_called()
     client.close.assert_called_once()
+
+
+def test_over_limit_declines_before_dispatch():
+    client, dispatch = _exchange(_request(transport.MAX_REQUEST_BYTES + 1))
+    dispatch.assert_not_called()
+    assert "exceeds" in _response(client)["message"]
+
+
+def test_delimiters_and_escapes_across_fragments():
+    payload = {"type": "set_track_name", "params": {"name": 't"est }{\\p"🎧'}}
+    encoded = json.dumps(payload, ensure_ascii=False).encode()
+    _, dispatch = _exchange(*(bytes([byte]) for byte in encoded))
+    dispatch.assert_called_once_with(payload)
+
+
+def test_large_reply_is_rejected_with_a_short_error(monkeypatch):
+    monkeypatch.setattr(transport, "MAX_RESPONSE_BYTES", 160)
+    client = Mock(spec=socket.socket)
+    client.recv.side_effect = [b'{"type":"get_session_snapshot"}', b""]
+    dispatch = Mock(return_value={"status": "success", "result": {"notes": "x" * 200}})
+    transport.handle_client(client, threading.Event(), dispatch, Mock())
+    assert "smaller page" in _response(client)["message"]

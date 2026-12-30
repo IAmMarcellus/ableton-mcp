@@ -10,6 +10,7 @@ import pytest
 from AbletonMCP_Remote_Script.browser import BrowserMixin
 from AbletonMCP_Remote_Script.device import DeviceMixin
 from AbletonMCP_Remote_Script.midi_program_change import MidiProgramChangeMixin
+from tests.helpers.live import complete
 
 
 def _device_with_parameters(*names: str) -> tuple[DeviceMixin, list[SimpleNamespace]]:
@@ -65,9 +66,9 @@ def test_browser_keeps_standard_category_order_and_case_insensitive_paths(
     monkeypatch.setattr(
         surface, "application", Mock(return_value=SimpleNamespace(browser=browser)), raising=False
     )
-    tree = surface.get_browser_tree()
+    tree = complete(surface.get_browser_tree())
     assert [item["name"] for item in tree["categories"]] == ["Sounds", "Drums", "User_library"]
-    result = surface.get_browser_items_at_path("Sounds/pADs")
+    result = complete(surface.get_browser_items_at_path("Sounds/pADs"))
     assert result["items"][0]["uri"] == preset.uri
 
 
@@ -82,7 +83,7 @@ def test_standard_browser_root_need_not_appear_in_dir(monkeypatch: pytest.Monkey
     monkeypatch.setattr(
         surface, "application", Mock(return_value=SimpleNamespace(browser=Browser())), raising=False
     )
-    assert surface.get_browser_items_at_path("SOUNDS")["name"] == "Sounds"
+    assert complete(surface.get_browser_items_at_path("SOUNDS"))["name"] == "Sounds"
 
 
 def test_helper_reload_matches_target_even_when_old_proxy_is_invalid(

@@ -32,8 +32,10 @@ class ParameterSurface(DeviceMixin):
         self._song = FakeSong([FakeTrack(devices=[plugin])])
         self.schedule_message = Mock(side_effect=run_scheduled)
         self.log_message = Mock()
+        self.commands = []
 
     def send_command(self, name, params):
+        self.commands.append(name)
         request = json.loads(encode_command(name, params))
         return decode_response(json.dumps(process_command(self, request)).encode())
 
@@ -51,7 +53,7 @@ def connect_parameter(monkeypatch):
             value_items=choices,
         )
         surface = ParameterSurface(parameter)
-        parameter.schedule = surface.schedule_message
+        parameter.commands = surface.commands
         for adapter in (eq, device):
             monkeypatch.setattr(adapter, "get_ableton_connection", lambda: nullcontext(surface))
         return parameter
@@ -113,7 +115,7 @@ def test_incompatible_choice_count_rejects_entire_eq_edit(connect_parameter):
     result = eq.eq_control(None, "set_band", 0, 0, params)
     assert result.startswith("Error: ") and "choice" in result
     assert param.value == 0
-    param.schedule.assert_not_called()
+    assert param.commands == ["get_device_parameters"]
 
 
 def test_eq_filter_uses_the_reported_order(connect_parameter):

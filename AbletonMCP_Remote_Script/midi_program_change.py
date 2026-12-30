@@ -1,12 +1,12 @@
 # MIDI Program Change bridge functionality for AbletonMCP Remote Script
 
-import json
-import socket
 import time
-from typing import Iterator, List, Optional, Tuple, Union
+from typing import Generator, Iterator, List, Optional, Tuple, Union
 
 from .browser import BrowserSearchExhausted, find_helper_item, helper_search_budget
 from .host import LIVE_API_ERRORS, BrowserClient, LiveObject, Payload
+from .max_helpers import exchange, helper_options, port_number, wait_delay
+from .production_core import Steps, same
 from .utils import get_track_by_index
 
 PROGRAM_CHANGE_HELPER_DEVICE_NAME = "AbletonMCP Program Change"
@@ -77,8 +77,6 @@ class MidiProgramChangeMixin(BrowserClient):
             device_name = getattr(device, "name", PROGRAM_CHANGE_HELPER_DEVICE_NAME)
             self._delete_program_change_helper(track, device_index, device)
             removed.append(device_name)
-        if removed:
-            time.sleep(0.5)
         return removed
 
     def _find_program_change_device_before(
@@ -93,7 +91,7 @@ class MidiProgramChangeMixin(BrowserClient):
 
     def _find_device_index(self, track: LiveObject, target_device: LiveObject) -> Optional[int]:
         for device_index, device in enumerate(track.devices):
-            if device is target_device:
+            if same(device, target_device):
                 return device_index
         return None
 
@@ -131,71 +129,32 @@ class MidiProgramChangeMixin(BrowserClient):
         payload: Payload,
         helper_port: Union[str, int] = DEFAULT_PROGRAM_CHANGE_HELPER_PORT,
         timeout: float = 1.0,
-    ) -> Payload:
-        request_sock = None
-        reply_sock = None
-        try:
-            reply_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            reply_sock.bind(("127.0.0.1", 0))
-            reply_sock.settimeout(timeout)
-            reply_host, reply_port = reply_sock.getsockname()
-
-            payload = dict(payload)
-            payload["reply_host"] = reply_host
-            payload["reply_port"] = reply_port
-
-            request_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            request_sock.sendto(
-                json.dumps(payload).encode("utf-8"),
-                ("127.0.0.1", int(helper_port)),
-            )
-
-            data, _addr = reply_sock.recvfrom(8192)
-            response = json.loads(data.decode("utf-8"))
-            if not isinstance(response, dict):
-                raise ValueError("Expected a JSON object from the helper")
-            if response.get("status") == "error":
-                raise RuntimeError(
-                    response.get("message", "Program Change helper returned an error")
-                )
-            return response
-        except Exception as e:
-            raise RuntimeError(
-                "Program Change helper did not respond on port {0}: {1}".format(helper_port, str(e))
-            ) from e
-        finally:
-            try:
-                if request_sock:
-                    request_sock.close()
-            except OSError:
-                pass
-            try:
-                if reply_sock:
-                    reply_sock.close()
-            except OSError:
-                pass
+    ) -> Steps:
+        return exchange("Program Change", payload, helper_port, timeout)
 
     def _send_program_change_helper_status(
-        self,
-        helper_port: Union[str, int] = DEFAULT_PROGRAM_CHANGE_HELPER_PORT,
-        timeout: float = 1.0,
-        attempts: Union[str, int] = 1,
-        retry_delay: float = 0.25,
-    ) -> Payload:
-        attempts = max(1, int(attempts))
-        last_error = None
+        self, params: Payload, *, default_timeout: float = 1.0
+    ) -> Steps:
+        helper_port = port_number(params.get("helper_port", DEFAULT_PROGRAM_CHANGE_HELPER_PORT))
+        timeout, attempts, retry_delay = helper_options(params, default_timeout=default_timeout)
+        deadline = time.monotonic() + 5.0
         for attempt_index in range(attempts):
+            remaining = deadline - time.monotonic()
+            if remaining < 0.05:
+                break
             try:
-                return self._send_program_change_helper_command(
-                    {"action": "status"},
-                    helper_port=helper_port,
-                    timeout=timeout,
+                return (
+                    yield from self._send_program_change_helper_command(
+                        {"action": "status"},
+                        helper_port=helper_port,
+                        timeout=min(timeout, remaining),
+                    )
                 )
-            except RuntimeError as e:
-                last_error = str(e)
-                if attempt_index < attempts - 1:
-                    time.sleep(retry_delay)
-        raise RuntimeError(last_error or "Program Change helper did not respond")
+            except RuntimeError:
+                if attempt_index + 1 >= attempts:
+                    raise
+                yield from wait_delay(min(retry_delay, deadline - time.monotonic()))
+        raise RuntimeError("Program Change helper status deadline expired")
 
     def _validate_program_change_value(
         self,
@@ -233,10 +192,11 @@ class MidiProgramChangeMixin(BrowserClient):
 
     def _load_program_change_helper(
         self, track: LiveObject, target_device: LiveObject
-    ) -> Optional[str]:
+    ) -> Generator[None, None, Optional[str]]:
+        track_index = list(self._song.tracks).index(track)
         app = self.application()
         budget = helper_search_budget()
-        item = find_helper_item(
+        item = yield from find_helper_item(
             app.browser,
             self._is_program_change_helper_name,
             category="midi_effects",
@@ -246,21 +206,32 @@ class MidiProgramChangeMixin(BrowserClient):
         if not item:
             return "Could not find AbletonMCP Program Change in Live's browser"
 
+        if (
+            not same(get_track_by_index(self._song, track_index), track)
+            or self._find_device_index(track, target_device) is None
+        ):
+            raise ValueError("Program Change target changed during lookup")
         self._song.view.selected_track = track
         try:
             self._song.view.selected_device = target_device
         except LIVE_API_ERRORS:
             pass
         app.browser.load_item(item)
-        time.sleep(0.2)
+        yield None
         _, loaded = self._find_program_change_device_on_track(track)
         if loaded is not None:
             return None
 
         try:
-            track_index = list(self._song.tracks).index(track)
-            self._load_browser_item(track_index, PROGRAM_CHANGE_HELPER_BROWSER_URI, budget=budget)
-            time.sleep(0.2)
+            if (
+                not same(get_track_by_index(self._song, track_index), track)
+                or self._find_device_index(track, target_device) is None
+            ):
+                raise ValueError("Program Change target changed during lookup")
+            yield from self._load_browser_item(
+                track_index, PROGRAM_CHANGE_HELPER_BROWSER_URI, budget=budget
+            )
+            yield None
             _, loaded = self._find_program_change_device_on_track(track)
             if loaded is not None:
                 return None
@@ -289,17 +260,14 @@ class MidiProgramChangeMixin(BrowserClient):
             "helper_devices": self._find_program_change_devices(),
         }
 
-    def _midi_program_change_status(self, params: Optional[Payload] = None) -> Payload:
+    def _midi_program_change_status(self, params: Optional[Payload] = None) -> Steps:
         params = params or {}
         helper_port = params.get("helper_port", DEFAULT_PROGRAM_CHANGE_HELPER_PORT)
         helper_response = None
         helper_error = None
         try:
-            helper_response = self._send_program_change_helper_status(
-                helper_port=helper_port,
-                timeout=float(params.get("helper_timeout", 0.5)),
-                attempts=int(params.get("helper_status_attempts", 1)),
-                retry_delay=float(params.get("helper_retry_delay", 0.25)),
+            helper_response = yield from self._send_program_change_helper_status(
+                params, default_timeout=0.5
             )
         except (RuntimeError, TypeError, ValueError, OverflowError) as e:
             helper_error = str(e)
@@ -340,7 +308,18 @@ class MidiProgramChangeMixin(BrowserClient):
             )
         return current_index
 
-    def _ensure_midi_program_change_bridge(self, params: Payload) -> Payload:
+    def _require_current_target(
+        self, track_index: int, track: LiveObject, target: LiveObject, *, index: int
+    ) -> None:
+        if not same(get_track_by_index(self._song, track_index), track) or not same(
+            track.devices[index], target
+        ):
+            raise ValueError("Program Change target changed during setup")
+
+    def _ensure_midi_program_change_bridge(self, params: Payload) -> Steps:
+        # Reject unbounded waits before touching any devices, including forced reloads.
+        helper_options(params)
+        port_number(params.get("helper_port", DEFAULT_PROGRAM_CHANGE_HELPER_PORT))
         warnings = []
         track_index = int(params.get("track_index", 0))
         target_device_index = int(params.get("target_device_index", params.get("device_index", -1)))
@@ -361,13 +340,20 @@ class MidiProgramChangeMixin(BrowserClient):
                 track, target_device, target_device_index, warnings
             )
             target_device = track.devices[target_device_index]
+            if warnings:
+                yield None
+                self._require_current_target(
+                    track_index, track, target_device, index=target_device_index
+                )
 
         bridge_index, bridge_device = self._find_program_change_device_before(
             track, target_device_index
         )
 
         if bridge_device is None and load_if_missing:
-            load_error = self._load_program_change_helper(track, target_device)
+            load_error = yield from self._load_program_change_helper(track, target_device)
+            if not same(get_track_by_index(self._song, track_index), track):
+                raise ValueError("Program Change track changed during load")
             loaded_helper = not load_error
             if load_error:
                 warnings.append(load_error)
@@ -379,7 +365,7 @@ class MidiProgramChangeMixin(BrowserClient):
                 track, target_device_index
             )
 
-        if bridge_device is None:
+        if bridge_device is None or bridge_index is None:
             _, any_bridge = self._find_program_change_device_on_track(track)
             message = (
                 "AbletonMCP Program Change helper is loaded, but not before the target device."
@@ -411,13 +397,16 @@ class MidiProgramChangeMixin(BrowserClient):
             result["helper_ready"] = False
             return result
 
-        return self._ready_bridge_status(
+        result = yield from self._ready_bridge_status(
             params,
             details,
             track_index=track_index,
             target_device_index=target_device_index,
             warnings=warnings,
         )
+        self._require_current_target(track_index, track, target_device, index=target_device_index)
+        self._require_current_target(track_index, track, bridge_device, index=bridge_index)
+        return result
 
     def _ready_bridge_status(
         self,
@@ -427,14 +416,11 @@ class MidiProgramChangeMixin(BrowserClient):
         track_index: int,
         target_device_index: int,
         warnings: List[str],
-    ) -> Payload:
+    ) -> Steps:
         helper_port = params.get("helper_port", DEFAULT_PROGRAM_CHANGE_HELPER_PORT)
         try:
-            helper_response = self._send_program_change_helper_status(
-                helper_port=helper_port,
-                timeout=float(params.get("helper_timeout", 1.0)),
-                attempts=int(params.get("helper_status_attempts", 1)),
-                retry_delay=float(params.get("helper_retry_delay", 0.25)),
+            helper_response = yield from self._send_program_change_helper_status(
+                params, default_timeout=1.0
             )
         except (RuntimeError, TypeError, ValueError, OverflowError) as e:
             return self._midi_program_change_setup_required(
@@ -454,7 +440,7 @@ class MidiProgramChangeMixin(BrowserClient):
             "warnings": warnings,
         }
 
-    def _send_midi_program_change(self, params: Payload) -> Payload:
+    def _send_midi_program_change(self, params: Payload) -> Steps:
         program = self._validate_program_change_value(
             params.get("program"), "program", required=True
         )
@@ -469,7 +455,7 @@ class MidiProgramChangeMixin(BrowserClient):
         )
         helper_port = params.get("helper_port", DEFAULT_PROGRAM_CHANGE_HELPER_PORT)
 
-        bridge = self._ensure_midi_program_change_bridge(params)
+        bridge = yield from self._ensure_midi_program_change_bridge(params)
         if bridge.get("status") != "ok":
             bridge["requested_program_change"] = {
                 "bank": bank,
@@ -479,7 +465,7 @@ class MidiProgramChangeMixin(BrowserClient):
             }
             return bridge
 
-        helper_response = self._send_program_change_helper_command(
+        helper_response = yield from self._send_program_change_helper_command(
             {
                 "action": "send",
                 "bank": bank,

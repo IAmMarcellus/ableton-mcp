@@ -33,3 +33,21 @@ def test_native_clients_use_loopback(monkeypatch):
     monkeypatch.setattr(utils.platform, "system", lambda: "Darwin")
     assert utils.get_ableton_connection_details(9999) == ("localhost", 9999)
     assert environment.get_ableton_connection_details(9999) == ("localhost", 9999)
+
+
+@pytest.mark.parametrize(
+    ("host", "port", "expected"),
+    [
+        ("127.0.0.1", "4567", ("127.0.0.1", 4567)),
+        ("192.168.0.1", "7654", ("localhost", 7654)),
+        ("0.0.0.0", "0", ("localhost", 9877)),
+        ("8.8.8.8", "65536", ("localhost", 9877)),
+        ("example.invalid", "invalid", ("localhost", 9877)),
+    ],
+)
+def test_explicit_loopback_and_bounded_port(monkeypatch, host, port, expected):
+    monkeypatch.setenv("ABLETON_MCP_HOST", host)
+    monkeypatch.setenv("ABLETON_MCP_PORT", port)
+    monkeypatch.setattr(utils.platform, "system", lambda: "Darwin")
+    assert utils.get_ableton_connection_details() == expected
+    assert environment.get_ableton_connection_details() == expected

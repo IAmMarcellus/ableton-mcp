@@ -27,6 +27,47 @@ class DevicePreset(TypedDict):
 
 
 EQ_PRESETS: dict[str, EqualizerPreset] = {
+    "reset_all_bands": {"description": "Disable all eight bands", "bands": []},
+    "low_cut": {
+        "description": "low_cut at 80 Hz",
+        "bands": [
+            {"band": 0, "frequency": 80, "gain": 0, "resonance": 0.7, "filter_type": "low_cut"}
+        ],
+    },
+    "high_cut": {
+        "description": "high_cut at 10000 Hz",
+        "bands": [
+            {"band": 7, "frequency": 10000, "gain": 0, "resonance": 0.7, "filter_type": "high_cut"}
+        ],
+    },
+    "low_shelf": {
+        "description": "low_shelf at 100 Hz",
+        "bands": [
+            {"band": 0, "frequency": 100, "gain": -3, "resonance": 0.7, "filter_type": "low_shelf"}
+        ],
+    },
+    "high_shelf": {
+        "description": "high_shelf at 8000 Hz",
+        "bands": [
+            {
+                "band": 7,
+                "frequency": 8000,
+                "gain": -3,
+                "resonance": 0.7,
+                "filter_type": "high_shelf",
+            }
+        ],
+    },
+    "bell": {
+        "description": "bell at 1000 Hz",
+        "bands": [{"band": 3, "frequency": 1000, "gain": 0, "resonance": 1, "filter_type": "bell"}],
+    },
+    "notch": {
+        "description": "notch at 1000 Hz",
+        "bands": [
+            {"band": 3, "frequency": 1000, "gain": -12, "resonance": 8, "filter_type": "notch"}
+        ],
+    },
     "flat": {
         "description": "Flat response (reset)",
         "bands": [

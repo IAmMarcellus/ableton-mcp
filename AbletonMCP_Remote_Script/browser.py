@@ -1,10 +1,11 @@
 # Browser-related functionality for AbletonMCP Remote Script
 import time
 import traceback
-from typing import Callable, Dict, Iterator, List, Optional, Sequence
+from typing import Callable, Dict, Generator, Iterator, List, Optional, Sequence
 from urllib.parse import unquote
 
 from .host import LIVE_API_ERRORS, LiveHost, LiveObject, Payload
+from .production_core import Steps, same
 
 # The roots Live exposes on `Application.browser`, in the order an exhaustive walk visits them.
 _BROWSER_ROOT_CATEGORIES = [
@@ -79,7 +80,9 @@ class _BrowserSearchBudget(object):
             max_nodes = BROWSER_SEARCH_MAX_NODES
         self.max_seconds = max_seconds
         self.max_nodes = max_nodes
-        self.deadline = time.monotonic() + max_seconds
+        self.tick = time.monotonic()
+        self.deadline = self.tick + max_seconds
+        self.slice_nodes = 0
         self.nodes_remaining = max_nodes
         self.exhausted = False
 
@@ -95,6 +98,14 @@ class _BrowserSearchBudget(object):
             return False
         self.nodes_remaining -= 1
         return True
+
+    def checkpoint(self) -> Generator[None, None, bool]:
+        if self.slice_nodes >= 512 or time.monotonic() - self.tick >= 0.008:
+            yield None
+            self.tick = time.monotonic()
+            self.slice_nodes = 0
+        self.slice_nodes += 1
+        return self.spend()
 
 
 def _uri_category_hint(uri: str) -> Optional[str]:
@@ -146,17 +157,19 @@ def _describe_item(item: LiveObject) -> Payload:
     }
 
 
-def _path_child(item: LiveObject, part: str) -> LiveObject:
-    children = getattr(item, "children", None)
-    if not children:
-        raise ValueError("Path part '{0}' not found - no children at this level".format(part))
-    for child in children:
-        if hasattr(child, "name") and child.name.lower() == part.lower():
+def _path_child(
+    item: LiveObject, part: str, budget: _BrowserSearchBudget
+) -> Generator[None, None, LiveObject]:
+    available: list[str] = []
+    for child in getattr(item, "children", None) or ():
+        if not (yield from budget.checkpoint()):
+            raise BrowserSearchExhausted("Browser path exceeded its search budget")
+        name = str(getattr(child, "name", ""))
+        if name.lower() == part.lower():
             return child
-    available = [child.name for child in children if hasattr(child, "name")]
-    raise ValueError(
-        "Path part '{0}' not found. Available items: {1}".format(part, ", ".join(available))
-    )
+        if len(available) < 8:
+            available.append(name[:128])
+    raise ValueError(f"Path part '{part}' not found. Available items: {', '.join(available)}")
 
 
 def _search_children(item: LiveObject, categories: Sequence[str]) -> Iterator[LiveObject]:
@@ -177,11 +190,11 @@ def _search_browser(
     budget: _BrowserSearchBudget,
     max_depth: int,
     log: Callable[[str], None],
-) -> LiveObject:
+) -> Generator[None, None, LiveObject]:
     """Walk lazily, charging each Live proxy before accessing its properties."""
 
-    def visit(item: LiveObject, remaining: int) -> LiveObject:
-        if remaining < 0 or not budget.spend():
+    def visit(item: LiveObject, remaining: int) -> Generator[None, None, LiveObject]:
+        if remaining < 0 or not (yield from budget.checkpoint()):
             return None
         try:
             if matches(item):
@@ -189,14 +202,14 @@ def _search_browser(
             if not remaining:
                 return None
             for child in _search_children(item, categories):
-                result = visit(child, remaining - 1)
+                result = yield from visit(child, remaining - 1)
                 if result is not None or budget.exhausted:
                     return result
         except LIVE_API_ERRORS as exc:
             log("Error searching browser item: " + str(exc))
         return None
 
-    result = visit(root, max_depth)
+    result = yield from visit(root, max_depth)
     # A single blocking Live property read can outlast the deadline.
     return None if budget.expired() else result
 
@@ -212,11 +225,11 @@ def find_helper_item(
     category: str,
     budget: _BrowserSearchBudget,
     log: Callable[[str], None],
-) -> LiveObject:
+) -> Generator[None, None, LiveObject]:
     def matches(item: LiveObject) -> bool:
         return matches_name(getattr(item, "name", "")) and bool(getattr(item, "is_loadable", False))
 
-    result = _search_browser(
+    result = yield from _search_browser(
         root,
         matches,
         categories=(category, "places", "user_library", "packs"),
@@ -232,13 +245,19 @@ def find_helper_item(
 class BrowserMixin(LiveHost):
     """Browse and load devices using Live's application browser."""
 
-    def get_browser_tree(self, category_type: str = "all") -> Payload:
+    def get_browser_tree(self, category_type: str = "all") -> Steps:
         """List standard categories first, then optional roots exposed by Live."""
         browser = self._get_live_browser()
         attrs = [name for name in dir(browser) if not name.startswith("_")]
+        budget = helper_search_budget()
+        truncated = len(attrs) > 128
+        attrs = attrs[:128]
         roots = list(_ROOT_NAMES) + [name for name in attrs if name not in _ROOT_NAMES]
         categories = []
         for name in roots:
+            if not (yield from budget.checkpoint()):
+                truncated = True
+                break
             if category_type not in ("all", name):
                 continue
             try:
@@ -258,12 +277,23 @@ class BrowserMixin(LiveHost):
                 categories.append(category)
             except LIVE_API_ERRORS as error:
                 self.log_message("Error processing {0}: {1}".format(name, error))
-        return {"type": category_type, "categories": categories, "available_categories": attrs}
+        return {
+            "type": category_type,
+            "categories": categories,
+            "available_categories": attrs,
+            "truncated": truncated or budget.expired(),
+        }
 
-    def get_browser_items_at_path(self, path: str) -> Payload:
+    def get_browser_items_at_path(
+        self, path: str, *, budget: Optional[_BrowserSearchBudget] = None
+    ) -> Steps:
         """Resolve category/folder components case-insensitively."""
         browser = self._get_live_browser()
         attrs = [name for name in dir(browser) if not name.startswith("_")]
+        attrs = attrs[:128]
+        if not isinstance(path, str) or len(path) > 4096 or path.count("/") > 12:
+            raise ValueError("Browser path exceeds the supported length or depth")
+        budget = budget or helper_search_budget()
         root, *parts = path.split("/")
         # Preserve direct lookup of standard roots even when dir() omits them.
         names = {name: name for name in _ROOT_NAMES}
@@ -276,32 +306,42 @@ class BrowserMixin(LiveHost):
                 )
             )
         for part in parts:
-            item = _path_child(item, part)
+            item = yield from _path_child(item, part, budget)
         result = _describe_item(item)
         result["path"] = path
-        result["items"] = [_describe_item(child) for child in getattr(item, "children", None) or ()]
+        children: list[Payload] = []
+        result.update(items=children, truncated=False)
+        for child in getattr(item, "children", None) or ():
+            if len(children) >= 512 or not (yield from budget.checkpoint()):
+                result["truncated"] = True
+                break
+            children.append(_describe_item(child))
+        result["truncated"] |= budget.expired()
         return result
 
-    def _get_browser_item(self, uri: Optional[str], path: Optional[str]) -> Payload:
+    def _get_browser_item(self, uri: Optional[str], path: Optional[str]) -> Steps:
         """Get a browser item by URI or path"""
         try:
+            budget = helper_search_budget()
             # If URI is provided, try to find by URI first
             if uri:
                 try:
-                    item = self._resolve_browser_item_by_uri(uri)
+                    item = yield from self._resolve_browser_item_by_uri(uri, budget=budget)
                     return {
                         "name": item.name if hasattr(item, "name") else "Unknown",
                         "uri": item.uri if hasattr(item, "uri") else None,
                         "is_loadable": hasattr(item, "is_loadable") and item.is_loadable,
                         "is_device": hasattr(item, "is_device") and item.is_device,
                     }
+                except BrowserSearchExhausted:
+                    raise
                 except ValueError:
                     if not path:
                         raise
 
             # If path is provided, navigate to the item
             if path:
-                result = self.get_browser_items_at_path(path)
+                result = yield from self.get_browser_items_at_path(path, budget=budget)
                 return result
 
             raise ValueError("Either uri or path must be provided")
@@ -313,7 +353,7 @@ class BrowserMixin(LiveHost):
 
     def _load_browser_item(
         self, track_index: int, item_uri: str, *, budget: Optional[_BrowserSearchBudget] = None
-    ) -> Payload:
+    ) -> Steps:
         """Load a browser item onto a track by its URI"""
         try:
             self.log_message(
@@ -334,7 +374,11 @@ class BrowserMixin(LiveHost):
 
             # Find the browser item by URI
             self.log_message("DEBUG: Searching for browser item with URI: {0}".format(item_uri))
-            item = self._resolve_browser_item_by_uri(item_uri, require_loadable=True, budget=budget)
+            item = yield from self._resolve_browser_item_by_uri(
+                item_uri, require_loadable=True, budget=budget
+            )
+            if not same(track, get_track_by_index(self._song, track_index)):
+                raise ValueError("Target moved during browser lookup")
 
             self.log_message(
                 "DEBUG: Found browser item: {0} (loadable: {1})".format(
@@ -413,7 +457,7 @@ class BrowserMixin(LiveHost):
         max_depth: int = 10,
         *,
         budget: Optional[_BrowserSearchBudget] = None,
-    ) -> LiveObject:
+    ) -> Generator[None, None, LiveObject]:
         if not uri:
             raise ValueError("browser URI is required")
 
@@ -429,7 +473,9 @@ class BrowserMixin(LiveHost):
 
         if budget is None:
             budget = _BrowserSearchBudget()
-        item = self._find_browser_item_by_uri(browser, uri, max_depth=max_depth, budget=budget)
+        item = yield from self._find_browser_item_by_uri(
+            browser, uri, max_depth=max_depth, budget=budget
+        )
         if not item:
             if budget.exhausted:
                 # Distinguished from a plain miss on purpose. "Not found" invites the caller
@@ -450,6 +496,8 @@ class BrowserMixin(LiveHost):
         if require_loadable and hasattr(item, "is_loadable") and not item.is_loadable:
             raise ValueError("Browser item with URI '{0}' is not loadable".format(uri))
 
+        if len(cache) >= 1024:
+            cache.pop(next(iter(cache)))
         cache[uri] = item
         return item
 
@@ -466,7 +514,7 @@ class BrowserMixin(LiveHost):
         max_depth: int = 10,
         current_depth: int = 0,
         budget: Optional[_BrowserSearchBudget] = None,
-    ) -> LiveObject:
+    ) -> Generator[None, None, LiveObject]:
         """Find a browser item by its URI.
 
         Depth-first. A hit returns immediately; a miss visits every node within `max_depth`,

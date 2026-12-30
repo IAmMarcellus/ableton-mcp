@@ -12,7 +12,15 @@ from AbletonMCP_Remote_Script.midi_program_change import (
     PROGRAM_CHANGE_HELPER_BROWSER_URI,
     MidiProgramChangeMixin,
 )
-from tests.helpers.live import FakeClip, FakeClipSlot, FakeDevice, FakeSong, FakeTrack
+from tests.helpers.live import (
+    FakeClip,
+    FakeClipSlot,
+    FakeDevice,
+    FakeSong,
+    FakeTrack,
+    complete,
+    immediate,
+)
 
 AUDIO = "AbletonMCP_AudioCapture"
 MIDI = "AbletonMCP_ProgramChange"
@@ -28,15 +36,17 @@ class Surface(BrowserMixin, AudioCaptureMixin, MidiProgramChangeMixin):
         self._song.master_track = FakeTrack(name="Master")
         self._song.view.selected_track = self.source
         self.log_message = Mock()
-        self._send_audio_capture_helper_command = Mock(return_value={"status": "ok"})
+        self._send_audio_capture_helper_command = Mock(
+            side_effect=lambda *a, **kw: immediate({"status": "ok"})
+        )
 
     def application(self):
         return SimpleNamespace(browser=self.browser)
 
     def load(self, helper):
         if helper == MIDI:
-            return self._load_program_change_helper(self.target, self.target.devices[0])
-        return self._ensure_audio_capture_helper(self.target)
+            return complete(self._load_program_change_helper(self.target, self.target.devices[0]))
+        return complete(self._ensure_audio_capture_helper(self.target))
 
 
 @pytest.fixture(autouse=True)
@@ -70,7 +80,9 @@ def test_missing_replacement_preserves_existing_audio_helper(load_if_missing):
     tree = SimpleNamespace(load_item=Mock())
     surface = Surface(tree)
     with pytest.raises(RuntimeError, match="not loaded"):
-        surface._ensure_audio_capture_helper(surface.target, load_if_missing=load_if_missing)
+        complete(
+            surface._ensure_audio_capture_helper(surface.target, load_if_missing=load_if_missing)
+        )
     surface.source.delete_device.assert_not_called()
     tree.load_item.assert_not_called()
 
@@ -123,7 +135,7 @@ def test_playback_failure_stops_the_helper_without_retaining_capture_state(tmp_p
     }
     surface.source.devices.clear()
     with pytest.raises(RuntimeError, match="rejected"):
-        surface._start_audio_capture(params)
+        complete(surface._start_audio_capture(params))
     assert [
         call.args[0]["action"] for call in surface._send_audio_capture_helper_command.call_args_list
     ] == ["start", "stop"]
@@ -173,14 +185,16 @@ def test_session_capture_retains_duration_and_playback_state(tmp_path):
     surface._song.is_playing = False
     slot = FakeClipSlot(FakeClip())
     surface.target.clip_slots.append(slot)
-    result = surface._start_audio_capture(
-        {
-            "scope": "session_clip",
-            "track_index": 1,
-            "clip_index": 0,
-            "file_path": str(tmp_path / "capture.wav"),
-            "capture_id": "session",
-        }
+    result = complete(
+        surface._start_audio_capture(
+            {
+                "scope": "session_clip",
+                "track_index": 1,
+                "clip_index": 0,
+                "file_path": str(tmp_path / "capture.wav"),
+                "capture_id": "session",
+            }
+        )
     )
     assert slot.fired
     assert result["duration_beats"] == 4 and result["duration_seconds"] == 2

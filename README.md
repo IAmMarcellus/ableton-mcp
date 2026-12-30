@@ -2,7 +2,9 @@
 
 AbletonMCP connects an MCP client to Ableton Live. The client starts a Python process over stdio. That process sends commands to a separate Remote Script running inside Live.
 
-Use it to inspect a set, work with tracks and routing, edit Session and Arrangement clips, load devices, adjust parameters and control playback. Changes can affect the open set. Start with a disposable copy.
+Use it to inspect a set, work with tracks and routing, edit Session and Arrangement clips, load devices, adjust parameters and control playback. You can also preview MIDI changes and analyze audio files locally. Changes can affect the open set. Start with a disposable copy.
+
+**Track, scene and clip deletion is blocked by default**, including Arrangement clips. Creating or copying a clip into an occupied Arrangement range is always refused. Choose an empty range or explicitly delete the conflicting clips first. Both placements require an updated Remote Script. See [production tools and permissions](docs/production-tools.md) for how to check the connected script, address objects safely and enable optional features.
 
 ## Set up a local checkout
 
@@ -14,7 +16,7 @@ uv run --locked ableton-mcp version
 uv run --locked ableton-mcp info
 ```
 
-Save your work and close Live. Run `uv run --locked ableton-mcp install` to copy the Remote Script. To update an existing installation, add `--force`. To choose the directory, pass `--ableton-path` with the full path to Live's `MIDI Remote Scripts` folder.
+Save your work and close Live. Use `uv run --locked ableton-mcp install --list-targets` to compare installed versions and `install --dry-run` to preview the destination. Run `uv run --locked ableton-mcp install` to copy the Remote Script. To update an existing installation, add `--force`. Select a specific existing library with `--user-library` or a script directory with `--ableton-path`.
 
 This checkout installs into a folder named `AbletonMCP`. Replacement overwrites that folder. Restarting Live is a separate step. The optional `--restart` flag requests a normal quit and relaunch. Earlier installers can terminate Live without saving.
 
@@ -22,7 +24,7 @@ Open Live, select **AbletonMCP** under **Settings → Link, Tempo & MIDI → Con
 
 ### Max for Live helpers
 
-Audio capture and MIDI program changes use Max for Live devices. When the installer finds `~/Music/Ableton/User Library`, it copies each device and its JavaScript companion into that library. For a custom library, copy the matching `.amxd` and `.js` files from `AbletonMCP_Remote_Script/MaxForLive/` into these folders under your library.
+Audio capture and MIDI program changes use Max for Live devices. The installer checks Live's library preferences and platform defaults and copies each device and its JavaScript companion into the selected library. For a manual installation, copy the matching `.amxd` and `.js` files from `AbletonMCP_Remote_Script/MaxForLive/` into these folders under your library.
 
 | File stem | Destination |
 | --- | --- |
@@ -50,9 +52,9 @@ Try asking the client to list the current tracks and tempo. If it cannot reach L
 
 ## Compatibility and limitations
 
-- The v1 catalog covers 20 tools plus the `tool_contracts` discovery endpoint. The [catalog](src/ableton_mcp/contracts/catalog.py) lists the parameters for each action.
+- The v1 catalog now covers 28 tools and 170 named actions, plus the `tool_contracts` discovery endpoint. [Core contracts](src/ableton_mcp/contracts/catalog.py) and [production contracts](src/ableton_mcp/contracts/production.py) list the parameters. Use `runtime_info` with action `status` to check availability.
 - `recording_control` retains its legacy behavior. Start can prepare playback and stop acknowledges the request. Neither confirms a change to Live's recording state. The two recording queries are unsupported.
-- A single Remote Script request is limited to 4096 encoded bytes. Keep batches small. Replacing notes involves separate clear and add operations, so save your set first.
+- Remote Script 2.0 advertises a 16 MiB request limit. Legacy connections retain the 4096-byte limit. Replacing notes still involves separate clear and add operations, so save your set first.
 - The Live socket defaults to loopback on TCP port 9877. Keep it local. See [debugging](docs/development/debugging.md) for WSL.
 
 ## Development

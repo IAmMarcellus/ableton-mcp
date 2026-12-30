@@ -1,9 +1,11 @@
 # Drum Rack pad management for AbletonMCP Remote Script
 import traceback
-from typing import Dict, List, NoReturn, Optional, Sequence, Tuple, Union
+from typing import Dict, Generator, List, NoReturn, Optional, Sequence, Tuple, Union
 
+from .browser import _BrowserSearchBudget
 from .commands.drum_pads import DrumPadsMixin
 from .host import LIVE_API_ERRORS, BrowserClient, LiveObject, Payload
+from .production_core import Steps, same
 from .utils import get_track_by_index
 
 DEFAULT_DRUM_RACK_URI = "query:Drums#Drum%20Rack"
@@ -18,7 +20,7 @@ class DrumRackLoadError(RuntimeError):
 class DrumRackMixin(DrumPadsMixin, BrowserClient):
     """Mixin containing Drum Rack pad management methods."""
 
-    def _drum_rack_management(self, params: Payload) -> Payload:
+    def _drum_rack_management(self, params: Payload) -> Steps:
         """Create, inspect, and mutate Drum Rack pads."""
         try:
             action = params.get("action", "")
@@ -29,11 +31,17 @@ class DrumRackMixin(DrumPadsMixin, BrowserClient):
                 rack_uri = params.get("rack_uri", DEFAULT_DRUM_RACK_URI)
                 pads = params.get("pads", [])
                 name = params.get("name", None)
-                return self._create_drum_rack_with_pads(track_index, rack_uri, pads, name)
+                return (
+                    yield from self._create_drum_rack_with_pads(track_index, rack_uri, pads, name)
+                )
 
             if action == "update_pads":
                 operations = params.get("operations", [])
-                return self._update_drum_rack_pads(track_index, rack_device_index, operations)
+                return (
+                    yield from self._update_drum_rack_pads(
+                        track_index, rack_device_index, operations
+                    )
+                )
 
             if action == "inspect":
                 notes = params.get("notes", None)
@@ -48,7 +56,7 @@ class DrumRackMixin(DrumPadsMixin, BrowserClient):
 
     def _create_drum_rack_with_pads(
         self, track_index: int, rack_uri: str, pads: List[Payload], name: Optional[str] = None
-    ) -> Payload:
+    ) -> Steps:
         if not isinstance(pads, list):
             raise ValueError("pads must be a list")
 
@@ -66,13 +74,16 @@ class DrumRackMixin(DrumPadsMixin, BrowserClient):
             )
 
         self._validate_drum_rack_operations(operations)
-        browser_items = self._validate_browser_uris(
+        original = get_track_by_index(self._song, track_index)
+        browser_items = yield from self._validate_browser_uris(
             [rack_uri] + [operation.get("uri") for operation in operations]
         )
 
         track = get_track_by_index(self._song, track_index)
+        if not same(track, original):
+            raise ValueError("Track changed during browser lookup")
         devices_before_count = len(track.devices)
-        load_result = self._load_browser_item(track_index, rack_uri)
+        load_result = yield from self._load_browser_item(track_index, rack_uri)
         track = get_track_by_index(self._song, track_index)
         rack_index, rack = self._find_loaded_drum_rack(track, devices_before_count)
 
@@ -107,12 +118,14 @@ class DrumRackMixin(DrumPadsMixin, BrowserClient):
 
     def _update_drum_rack_pads(
         self, track_index: int, rack_device_index: Optional[int], operations: List[Payload]
-    ) -> Payload:
+    ) -> Steps:
         if not isinstance(operations, list):
             raise ValueError("operations must be a list")
 
         self._validate_drum_rack_operations(operations)
-        browser_items = self._validate_browser_uris(
+        original = get_track_by_index(self._song, track_index)
+        _, original_rack = self._get_drum_rack(original, rack_device_index)
+        browser_items = yield from self._validate_browser_uris(
             [
                 operation.get("uri")
                 for operation in operations
@@ -122,6 +135,8 @@ class DrumRackMixin(DrumPadsMixin, BrowserClient):
 
         track = get_track_by_index(self._song, track_index)
         rack_index, rack = self._get_drum_rack(track, rack_device_index)
+        if not same(track, original) or not same(rack, original_rack):
+            raise ValueError("Target changed during browser lookup")
         operation_result = self._apply_drum_rack_operations(
             track, rack, rack_index, operations, browser_items
         )
@@ -288,12 +303,11 @@ class DrumRackMixin(DrumPadsMixin, BrowserClient):
         devices_before = list(track.devices)
         pad_index, pad = self._get_drum_pad_by_note(rack, note)
         chains_before = self._serialize_pad_chains(pad)
-        if mode == "replace":
-            self._delete_all_pad_chains(pad)
-
         item = (browser_items or {}).get(uri)
         if item is None:
-            item = self._get_loadable_browser_item(uri)
+            raise ValueError("Missing prevalidated browser item")
+        if mode == "replace":
+            self._delete_all_pad_chains(pad)
         try:
             load_method = self._load_item_into_pad_chain(
                 track, rack, rack_index, pad, item, note, devices_before
@@ -482,13 +496,18 @@ class DrumRackMixin(DrumPadsMixin, BrowserClient):
         except LIVE_API_ERRORS:
             pass
 
-    def _validate_browser_uris(self, uris: Sequence[Optional[str]]) -> Dict[str, LiveObject]:
-        browser_items = {}
+    def _validate_browser_uris(
+        self, uris: Sequence[Optional[str]]
+    ) -> Generator[None, None, Dict[str, LiveObject]]:
+        budget = _BrowserSearchBudget()
+        browser_items: Dict[str, LiveObject] = {}
         for uri in uris:
             if not uri:
                 raise ValueError("browser URI is required")
             if uri not in browser_items:
-                browser_items[uri] = self._get_loadable_browser_item(uri)
+                browser_items[uri] = yield from self._resolve_browser_item_by_uri(
+                    uri, require_loadable=True, budget=budget
+                )
         return browser_items
 
     def _validate_drum_rack_operations(self, operations: List[Payload]) -> None:
@@ -509,9 +528,6 @@ class DrumRackMixin(DrumPadsMixin, BrowserClient):
                 self._normalize_midi_note(operation.get("destination_note"), "destination_note")
             else:
                 raise ValueError("Unknown operation type: {0}".format(operation_type))
-
-    def _get_loadable_browser_item(self, uri: str) -> LiveObject:
-        return self._resolve_browser_item_by_uri(uri, require_loadable=True)
 
     def _find_loaded_drum_rack(
         self, track: LiveObject, devices_before_count: int

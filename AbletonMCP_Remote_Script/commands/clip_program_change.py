@@ -3,8 +3,16 @@
 from typing import List, Optional, Sequence, Tuple, Union
 
 from ..host import LIVE_API_ERRORS, LiveHost, LiveObject, Payload
+from ..safety import SafetyRefusal
 from ..utils import get_track_by_index
 from .session_clips import require_clip, slot_at
+
+
+def _require_creation(params: Payload, *, scene: bool = False) -> None:
+    if not params.get("_allow_create_clip", True):
+        raise SafetyRefusal("Safety policy refuses create_clip")
+    if scene and not params.get("_allow_create_scene", True):
+        raise SafetyRefusal("Safety policy refuses edit_structure")
 
 
 class ClipProgramChangeMixin(LiveHost):
@@ -291,6 +299,7 @@ class ClipProgramChangeMixin(LiveHost):
             _, clip_slot = self._get_clip_slot(track_index, clip_index)
             created_clip = False
             if not clip_slot.has_clip:
+                _require_creation(program_change)
                 length = float(program_change.get("length", 4.0))
                 clip_slot.create_clip(length)
                 created_clip = True
@@ -413,6 +422,7 @@ class ClipProgramChangeMixin(LiveHost):
                     "slot_policy": slot_policy,
                 }
 
+        _require_creation(params, scene=True)
         track, clip_index, clip_slot = self._append_scene_for_native_program_change(
             track_index, len(track.clip_slots)
         )
@@ -485,6 +495,7 @@ class ClipProgramChangeMixin(LiveHost):
 
             created_clip = False
             if not clip_slot.has_clip:
+                _require_creation(params)
                 length = float(params.get("length", 4.0))
                 if length <= 0:
                     raise ValueError("length must be greater than 0")

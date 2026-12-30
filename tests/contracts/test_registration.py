@@ -9,7 +9,7 @@ from ableton_mcp.server.app import create_server
 from ableton_mcp.tools.bindings import OPERATIONS
 from ableton_mcp.tools.dispatch import selectors
 from ableton_mcp.transport.connection import _SETTLE_COMMANDS
-from ableton_mcp.transport.protocol import MAX_REQUEST_BYTES
+from ableton_mcp.transport.protocol import MAX_NEGOTIATED_BYTES, MAX_REQUEST_BYTES
 from AbletonMCP_Remote_Script.dispatch import COMMANDS
 from AbletonMCP_Remote_Script.transport import MAX_REQUEST_BYTES as REMOTE_LIMIT
 from MCP_Server.server.tool_contracts import tool_contracts
@@ -18,12 +18,12 @@ FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 
 
 def test_catalog_has_no_unreviewed_wire_changes():
-    baseline = json.loads((FIXTURES / "catalog_v1.json").read_text())
+    baseline = json.loads((FIXTURES / "catalog_production_v1.json").read_text())
     assert tool_contract_catalog() == baseline
     assert json.loads(tool_contracts(None)) == baseline
 
 
-def test_registered_input_schemas_and_order_match_previous_release():
+def test_registered_input_schemas_and_order_match_reviewed_extensions():
     baseline = json.loads((FIXTURES / "schemas_v1.json").read_text())
     tools = asyncio.run(create_server().list_tools())
     assert [tool.name for tool in tools] == list(baseline)
@@ -46,7 +46,8 @@ def test_registration_binds_each_selector_exactly_once():
 
 
 def test_transport_policies_refer_to_registered_remote_commands():
-    assert MAX_REQUEST_BYTES == REMOTE_LIMIT == 4096
+    assert MAX_REQUEST_BYTES == 4096
+    assert MAX_NEGOTIATED_BYTES == REMOTE_LIMIT == 16 * 1024 * 1024
     assert _SETTLE_COMMANDS <= COMMANDS.keys()
     assert all(COMMANDS[name].main_thread for name in _SETTLE_COMMANDS)
 
@@ -65,7 +66,7 @@ def test_legacy_tool_constants_are_still_importable():
 
 
 def test_caller_cannot_mutate_the_authoritative_catalog():
-    original = json.loads((FIXTURES / "catalog_v1.json").read_text())
+    original = json.loads((FIXTURES / "catalog_production_v1.json").read_text())
     snapshot = tool_contract_catalog()
     actions = snapshot["tools"][0]["actions"]
     assert actions is not TOOL_CONTRACTS[0]["actions"]

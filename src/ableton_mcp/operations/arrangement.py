@@ -61,8 +61,10 @@ def delete_clip(ableton: CommandClient, arguments: Arguments) -> str:
     if clip_index is None:
         return "Error: clip_index parameter is required"
 
+    identity = {key: params[key] for key in ("target_id", "clip_id") if key in params}
     result = ableton.send_command(
-        "delete_arrangement_clip", {"track_index": track_index, "clip_index": clip_index}
+        "delete_arrangement_clip",
+        {"track_index": track_index, "clip_index": clip_index, **identity},
     )
     return json.dumps(result, indent=2)
 

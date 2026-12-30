@@ -6,6 +6,7 @@ from unittest.mock import Mock
 import pytest
 
 from AbletonMCP_Remote_Script.audio_capture import AudioCaptureMixin
+from tests.helpers.live import complete
 
 
 @pytest.mark.parametrize("clip_index", [-1, 1, False, -0.5, 0])
@@ -27,7 +28,7 @@ def test_invalid_capture_target_is_rejected_before_preparation(tmp_path, clip_in
         "file_path": str(tmp_path / "test.wav"),
     }
     with pytest.raises((IndexError, TypeError, RuntimeError), match=r"[Cc]lip"):
-        getattr(surface, f"_{stage}_audio_capture")(params)
+        complete(getattr(surface, f"_{stage}_audio_capture")(params))
     surface._ensure_audio_capture_helper.assert_not_called()
     surface._send_audio_capture_helper_command.assert_not_called()
     slot.fire.assert_not_called()

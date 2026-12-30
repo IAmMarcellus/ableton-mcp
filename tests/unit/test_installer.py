@@ -166,3 +166,72 @@ def test_discovery_preserves_script_directory_priority(tmp_path, monkeypatch):
     third.mkdir(parents=True)
     monkeypatch.setattr(installer, "_candidate_dirs", lambda: iter((first, second, third)))
     assert installer.find_ableton_script_path() == str(second)
+
+
+def test_relocated_library_detection_ignores_malformed_config(tmp_path, monkeypatch):
+    base = tmp_path / ".config" / "ableton"
+    new_cfg = base / "Live 12.2" / "Library.cfg"
+    new_cfg.parent.mkdir(parents=True)
+    new_cfg.write_text("<broken/>")
+    cfg = base / "Live 12.1" / "Preferences" / "Library.cfg"
+    cfg.parent.mkdir(parents=True)
+    chosen = tmp_path / "Custom Library"
+    chosen.mkdir()
+    cfg.write_text(
+        f'<Ableton><UserLibrary><LibraryProject><ProjectPath Value="{tmp_path}"/><ProjectName Value="{chosen.name}"/></LibraryProject></UserLibrary></Ableton>'
+    )
+    monkeypatch.setattr(installer.sys, "platform", "linux")
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    assert installer.discover_libraries() == [chosen]
+
+
+def test_dry_run_listing_and_duplicate_detection(sandbox, monkeypatch, capsys):
+    first = sandbox.library / "Remote Scripts"
+    monkeypatch.setattr(installer, "discover_libraries", lambda: [sandbox.library])
+    monkeypatch.setattr(installer, "_candidate_dirs", lambda: iter([sandbox.scripts]))
+    monkeypatch.setattr(installer, "remote_script_source", lambda: sandbox.source)
+    (sandbox.source / "version.py").write_text('SCRIPT_VERSION = "2.0.0"')
+    installer.plan_installation(list_targets=True)
+    installer.plan_installation(dry_run=True)
+    assert not first.exists()
+    report = capsys.readouterr().out
+    assert "2.0.0" in report and str(first) in report
+    sandbox.existing_copy()
+    (first / "AbletonMCP").mkdir(parents=True)
+    with pytest.raises(RuntimeError, match="Multiple"):
+        installer.plan_installation()
+    assert installer.plan_installation(ableton_path=str(first)) == (first, sandbox.library)
+
+
+def test_backup_verification_and_idempotent_deploy(sandbox, capsys):
+    sandbox.existing_copy()
+    _, helper = next(installer.helper_paths(sandbox.library))
+    helper.parent.mkdir(parents=True)
+    helper.write_text("old helper")
+    sandbox.deploy("--force")
+    sandbox.assert_copied()
+    backup = next(sandbox.scripts.parent.glob("AbletonMCP-backup-*"))
+    assert (backup / "AbletonMCP" / "retired.py").is_file()
+    assert (backup / "MaxForLive" / helper.name).read_text() == "old helper"
+    sandbox.deploy("--force")
+    assert "unchanged" in capsys.readouterr().out
+    assert len(list(sandbox.scripts.parent.glob("AbletonMCP-backup-*"))) == 1
+
+
+def test_failed_verification_restores_script_and_helpers(sandbox, monkeypatch):
+    sandbox.existing_copy()
+    _, helper = next(installer.helper_paths(sandbox.library))
+    helper.parent.mkdir(parents=True)
+    helper.write_text("old helper")
+    copy = installer._copy_helpers
+
+    def corrupt(library, pairs):
+        copy(library, pairs)
+        helper.write_text("truncated")
+
+    monkeypatch.setattr(installer, "_copy_helpers", corrupt)
+    with pytest.raises(RuntimeError, match="verification"):
+        sandbox.deploy("--force", "--restart")
+    sandbox.assert_original()
+    assert helper.read_text() == "old helper"
+    assert all(not p.exists() for _, p in list(installer.helper_paths(sandbox.library))[1:])

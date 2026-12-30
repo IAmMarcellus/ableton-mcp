@@ -3,6 +3,7 @@
 from typing import TYPE_CHECKING, List
 
 from ..host import LiveHost, Payload
+from ..production_midi import check_clip_type
 from ..utils import get_track_by_index
 from .arrangement import arrangement_clip_at
 from .session_clips import require_clip, slot_at
@@ -19,6 +20,7 @@ def _read_notes(clip: "Clip") -> List[Payload]:
 
 
 def _append_notes(clip: "Clip", notes: List[Payload]) -> int:
+    check_clip_type(clip)
     combined = list(clip.get_notes(0, 0, clip.end_marker, 128))
     for note in notes:
         combined.append(
@@ -78,6 +80,7 @@ class NotesMixin(LiveHost):
         pitch_span: int,
     ) -> Payload:
         clip = self._session_midi_clip(track_index, clip_index)
+        check_clip_type(clip)
         clip.remove_notes_extended(from_pitch, pitch_span, from_time, time_span)
         return {
             "success": True,
@@ -94,5 +97,6 @@ class NotesMixin(LiveHost):
         pitch_span: int,
     ) -> Payload:
         clip = self._arrangement_midi_clip(track_index, clip_index)
+        check_clip_type(clip)
         clip.remove_notes_extended(from_pitch, pitch_span, from_time, time_span)
         return {"success": True, "clip_name": clip.name}

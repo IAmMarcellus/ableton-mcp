@@ -17,7 +17,7 @@ Choose the smallest path that owns the behavior. Paths below the server package 
 
 ## Change a Remote Script handler
 
-1. Inspect the wire call and the matching `Command` in `AbletonMCP_Remote_Script/dispatch.py`. Keep mutations on the main thread and bound the operation within Live.
+1. Inspect the wire call and the matching `Command` in `AbletonMCP_Remote_Script/dispatch.py`. Keep every host read and mutation on the main thread and bound the operation within Live. Update the policy category in `safety.py` and the server dependencies in `tools/requirements.py`. A new host read must be listed explicitly.
 2. Check `scheduling.py`, the client timeout and the separate settle policy in `transport/connection.py`. A main-thread operation does not automatically require a delay.
-3. Exercise both the success and error envelopes. Test with a fake host, including refusal, timeout and a late callback when the scheduling policy changes.
+3. Exercise both the success and error envelopes. Test with a fake host, including refusal, timeout and a late callback when the scheduling policy changes. Check that `runtime_info` agrees with host policy for both direct and compound actions.
 4. Tell the user which copy to update. The installed Remote Script requires a user-run reinstall and Live restart. Server-only edits require a client restart.

@@ -7,17 +7,22 @@ import socket
 import time
 from collections.abc import Mapping
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from ableton_mcp.transport.environment import get_ableton_connection_details, running_in_wsl
 from ableton_mcp.transport.protocol import (
+    MAX_REQUEST_BYTES,
+    CommandTooLarge,
     ConnectionLost,
     InvalidResponse,
+    RemoteError,
     ResponseTimeout,
     TransportError,
     decode_response,
     encode_command,
+    legacy_script_info,
+    validate_script_info,
 )
 
 logger = logging.getLogger(__name__)
@@ -107,6 +112,39 @@ class AbletonConnection:
     sock: socket.socket | None = None
     _host: str | None = None
     _port: int = 9877
+    _limit: int | None = field(default=None, init=False)
+    _instance: str | None = field(default=None, init=False)
+    _protected_placement: bool = field(default=False, init=False)
+
+    @property
+    def max_request_bytes(self) -> int:
+        if self._limit is None:
+            self.send_command("get_script_info")
+        return self._limit or MAX_REQUEST_BYTES
+
+    def _handshake(self, timeout: float) -> dict[str, Any]:
+        try:
+            info = validate_script_info(
+                self._exchange(encode_command("get_script_info"), False, timeout)
+            )
+        except RemoteError as exc:
+            if str(exc).strip().lower() != "unknown command: get_script_info":
+                raise
+            info = legacy_script_info()
+        self._limit = info["max_request_bytes"]
+        self._instance = info["instance_id"]
+        self._protected_placement = info.get("arrangement_no_overwrite") is True
+        return info
+
+    def _encode(self, name: str, params: Mapping[str, Any] | None) -> bytes:
+        # Legacy-size commands do not need a handshake. Larger requests negotiate
+        # on their live socket, including after a retry on a replacement socket.
+        try:
+            return encode_command(name, params, max_request_bytes=self._limit)
+        except CommandTooLarge:
+            if self._limit is not None or self.sock is None:
+                raise
+            return encode_command(name, params, max_request_bytes=self.max_request_bytes)
 
     def _get_connection_details(self) -> tuple[str, int]:
         host, port = get_ableton_connection_details(self._port, is_wsl=is_wsl)
@@ -123,6 +161,9 @@ class AbletonConnection:
         return True
 
     def disconnect(self) -> None:
+        self._limit = None
+        self._instance = None
+        self._protected_placement = False
         sock, self.sock = self.sock, None
         if sock is not None:
             with suppress(OSError):
@@ -173,6 +214,31 @@ class AbletonConnection:
             time.sleep(0.1)
         return result
 
+    def _reconnect(self, command_type: str, instance: str | None, timeout: float) -> None:
+        if not self.connect():
+            raise ConnectionLost("Could not reconnect to Ableton")
+        if instance and command_type != "get_script_info":
+            self.send_command("get_script_info", {}, timeout, False)
+            if instance != self._instance:
+                raise ConnectionLost("Remote Script changed. Re-read the set before retrying.")
+
+    def _require_arrangement_safety(self, command: str, timeout: float) -> None:
+        if command not in {
+            "create_arrangement_midi_clip",
+            "duplicate_clip_to_arrangement",
+            "delete_arrangement_clip",
+        }:
+            return
+        if self._limit is None:
+            self._handshake(timeout)
+        if command == "delete_arrangement_clip":
+            if self._instance is None:
+                raise RemoteError("Arrangement deletion requires an updated Remote Script")
+        elif not self._protected_placement:
+            raise RemoteError(
+                "Arrangement placement requires an updated Remote Script with overwrite protection"
+            )
+
     def send_command(
         self,
         command_type: str,
@@ -181,14 +247,18 @@ class AbletonConnection:
         _allow_reconnect_retry: bool = True,
     ) -> dict[str, Any]:
         """Retry once only when no bytes left this process, regardless of operation."""
-        payload = encode_command(command_type, params)
-        settle = command_type in _SETTLE_COMMANDS
         try:
-            return self._exchange(payload, settle, max_total_seconds)
+            if command_type == "get_script_info":
+                return self._handshake(max_total_seconds)
+            self._require_arrangement_safety(command_type, max_total_seconds)
+            payload = self._encode(command_type, params)
+            return self._exchange(payload, command_type in _SETTLE_COMMANDS, max_total_seconds)
         except _Unsent:
+            instance = self._instance
             self.disconnect()
             if not _allow_reconnect_retry:
                 raise
+            self._reconnect(command_type, instance, max_total_seconds)
             return self.send_command(command_type, params, max_total_seconds, False)
         except TimeoutError as exc:
             self.disconnect()

@@ -1,46 +1,27 @@
 """Install packaged Python and Max files without importing the embedded Live API."""
 
-import os
 import shutil
 import sys
 from collections.abc import Callable, Iterator
 from importlib.util import find_spec
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, mkdtemp
 
-from ableton_mcp.cli.restart import restart_live
+from ableton_mcp.cli.libraries import discover_libraries, script_version
+from ableton_mcp.cli.restart import application_script_dirs, restart_live
 from ableton_mcp.transport.environment import running_in_wsl
 
 _HELPERS = {"Audio": "AbletonMCP_AudioCapture", "MIDI": "AbletonMCP_ProgramChange"}
 
 
 def _candidate_dirs() -> Iterator[Path]:
-    editions = [f"Live {version}{suffix}" for suffix in (" Suite", "") for version in (12, 11, 10)]
-    if running_in_wsl():
-        roots = [
-            Path("/mnt/c") / name / "Ableton"
-            for name in ("ProgramData", "Program Files", "Program Files (x86)")
-        ]
-    elif sys.platform == "win32":
-        roots = [
-            Path(os.getenv("PROGRAMDATA", r"C:\ProgramData")) / "Ableton",
-            Path(os.getenv("PROGRAMFILES", r"C:\Program Files")) / "Ableton",
-            Path(os.getenv("PROGRAMFILES(X86)", r"C:\Program Files (x86)")) / "Ableton",
-        ]
-    elif sys.platform == "darwin":
-        roots = [Path.home() / "Music/Ableton"]
-    else:
-        roots = [Path.home() / ".config/ableton"]
-    for root in roots:
-        for edition in editions:
-            yield root / edition / "Resources/MIDI Remote Scripts"
-    if sys.platform == "darwin":
-        for edition in editions:
-            yield (
-                Path("/Applications")
-                / f"Ableton {edition}.app"
-                / "Contents/App-Resources/MIDI Remote Scripts"
-            )
+    # Retain legacy script locations in addition to installed applications.
+    if sys.platform == "darwin" or (sys.platform != "win32" and not running_in_wsl()):
+        root = Path.home() / ("Music/Ableton" if sys.platform == "darwin" else ".config/ableton")
+        for suffix in (" Suite", ""):
+            for version in (12, 11, 10):
+                yield root / f"Live {version}{suffix}" / "Resources/MIDI Remote Scripts"
+    yield from application_script_dirs()
 
 
 def find_ableton_script_path() -> str | None:
@@ -106,8 +87,70 @@ def _copy_helpers(library: Path, helpers: list[tuple[Path, Path]]) -> None:
         return
     for path, destination in helpers:
         destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(path, destination)
+        with TemporaryDirectory(dir=destination.parent) as stage:
+            temporary = Path(stage) / path.name
+            shutil.copy2(path, temporary)
+            temporary.replace(destination)
         print(f"Installed {destination}")
+
+
+def _same_file(source: Path, destination: Path) -> bool:
+    return (
+        destination.is_file()
+        and not destination.is_symlink()
+        and source.stat().st_size == destination.stat().st_size
+        and source.read_bytes() == destination.read_bytes()
+    )
+
+
+def _files(root: Path) -> set[Path]:
+    return {
+        file.relative_to(root)
+        for file in root.rglob("*")
+        if file.is_file()
+        and "__pycache__" not in file.parts
+        and file.suffix != ".pyc"
+        and file.name != ".DS_Store"
+    }
+
+
+def _matches(source: Path, target: Path, helpers: list[tuple[Path, Path]]) -> bool:
+    expected = _files(source)
+    return (
+        target.is_dir()
+        and _files(target) == expected
+        and all(_same_file(source / file, target / file) for file in expected)
+        and all(_same_file(src, dest) for src, dest in helpers)
+    )
+
+
+def _backup(target: Path, helpers: list[tuple[Path, Path]]) -> Path | None:
+    if not target.exists() and not any(dest.exists() for _, dest in helpers):
+        return None
+    # Outside Remote Scripts so Live cannot discover this as another control surface.
+    backup = Path(mkdtemp(prefix="AbletonMCP-backup-", dir=target.parent.parent))
+    if target.exists():
+        shutil.copytree(target, backup / target.name, symlinks=True)
+    (backup / "MaxForLive").mkdir()
+    for src, dest in helpers:
+        if dest.is_file():
+            shutil.copy2(dest, backup / "MaxForLive" / src.name)
+    print(f"Backup saved at {backup}")
+    return backup
+
+
+def _restore(backup: Path | None, target: Path, helpers: list[tuple[Path, Path]]) -> None:
+    previous = backup / target.name if backup else None
+    if previous and previous.is_dir():
+        _copy_script(previous, target)
+    else:
+        shutil.rmtree(target)
+    for src, dest in helpers:
+        old = backup / "MaxForLive" / src.name if backup else None
+        if old and old.is_file():
+            shutil.copy2(old, dest)
+        else:
+            dest.unlink(missing_ok=True)
 
 
 def _deploy(
@@ -119,33 +162,121 @@ def _deploy(
     restart: bool,
     request_restart: Callable[[Path], None],
 ) -> None:
-    """Use only the supplied paths and restart callback. Discovery belongs to the CLI."""
+    """Only the selected installation and helper pairs can change."""
     target = scripts / "AbletonMCP"
-    if target.exists() and not force:
-        print(f"Remote Script already installed at {target}. Use --force to replace it.")
+    if target.is_symlink() or (target.exists() and not target.is_dir()):
+        raise RuntimeError("Refusing to replace a symlink or non-directory")
+    helpers: list[tuple[Path, Path]] = _helper_files(source, user_library)
+    if not user_library.is_dir():
+        helpers = []
+    if _matches(source, target, helpers):
+        print("Installed files unchanged.")
         return
-
-    helpers = _helper_files(source, user_library)
+    if not force and (
+        target.exists() or any(dst.exists() and not _same_file(src, dst) for src, dst in helpers)
+    ):
+        print(f"AbletonMCP or Max helpers already installed at {target}. Use --force to replace.")
+        return
+    scripts.mkdir(exist_ok=True)
+    backup = _backup(target, helpers)
     _copy_script(source, target)
-    print(f"Installed Remote Script to {target}")
-    _copy_helpers(user_library, helpers)
-
+    try:
+        _copy_helpers(user_library, helpers)
+        if not _matches(source, target, helpers):
+            raise RuntimeError("Installation verification failed")
+    except (OSError, RuntimeError):
+        _restore(backup, target, helpers)
+        raise
+    print(f"Verified Remote Script at {target}")
     if restart:
         request_restart(scripts)
     else:
         print("Save your work and restart Ableton Live to load the new script.")
 
 
+def _choose_target(roots: list[Path], override: Path | None) -> Path:
+    existing = [path for path in roots if (path / "AbletonMCP").exists()]
+    if len(existing) > 1:
+        print("Multiple AbletonMCP installations found. Check the active copy before restarting.")
+    if override is not None:
+        if not override.is_dir() and not (
+            override.name == "Remote Scripts" and override.parent.is_dir()
+        ):
+            raise FileNotFoundError("Select an existing script directory with --ableton-path")
+        return override
+    if len(existing) > 1:
+        raise RuntimeError(
+            "Multiple installations. Select one with --ableton-path or --user-library."
+        )
+    if not roots:
+        raise FileNotFoundError("Specify an existing User Library or script directory")
+    return (existing or roots)[0]
+
+
+def plan_installation(
+    *,
+    ableton_path: str | None = None,
+    user_library: str | None = None,
+    list_targets: bool = False,
+    dry_run: bool = False,
+) -> tuple[Path, Path] | None:
+    libraries = discover_libraries()
+    library = Path(user_library).expanduser().resolve() if user_library else None
+    if library and not library.is_dir():
+        raise FileNotFoundError("Specify an existing --user-library directory")
+    if library:
+        libraries.insert(0, library)
+    roots = [lib / "Remote Scripts" for lib in libraries]
+    roots.extend(path.resolve() for path in _candidate_dirs() if path.is_dir())
+    selected = library / "Remote Scripts" if library else None
+    if ableton_path:
+        selected = Path(ableton_path).expanduser().resolve()
+        roots.append(selected)
+    roots = list(dict.fromkeys(roots))
+    print(f"Packaged Remote Script version {script_version(remote_script_source())}")
+    for root in roots:
+        print(f"{root} (installed version {script_version(root / 'AbletonMCP')})")
+    if list_targets:
+        if sum((root / "AbletonMCP").exists() for root in roots) > 1:
+            print("Multiple AbletonMCP installations found.")
+        return None
+    scripts = _choose_target(roots, selected)
+    if not library:
+        library = (
+            scripts.parent
+            if scripts.name == "Remote Scripts"
+            else next(iter(libraries), Path.home() / "Music/Ableton/User Library")
+        )
+    print(f"Selected script root {scripts} and User Library {library}")
+    if dry_run:
+        for _, path in helper_paths(library):
+            print(f"Max helper {path} ({'present' if path.is_file() else 'missing'})")
+        return None
+    return scripts, library
+
+
 def install_remote_script(
-    ableton_path: str | None = None, force: bool = False, *, restart: bool = False
+    ableton_path: str | None = None,
+    force: bool = False,
+    *,
+    restart: bool = False,
+    user_library: str | None = None,
+    list_targets: bool = False,
+    dry_run: bool = False,
 ) -> None:
-    base = ableton_path or find_ableton_script_path()
-    if not base or not Path(base).is_dir():
-        raise FileNotFoundError("Specify the MIDI Remote Scripts directory with --ableton-path")
+    plan = plan_installation(
+        ableton_path=ableton_path,
+        user_library=user_library,
+        list_targets=list_targets,
+        dry_run=dry_run,
+    )
+    if plan is None:
+        return
+    scripts, library = plan
     _deploy(
         remote_script_source(),
-        Path(base),
-        user_library=Path.home() / "Music/Ableton/User Library",
+        scripts,
+        user_library=library,
         force=force,
         restart=restart,
         request_restart=restart_live,

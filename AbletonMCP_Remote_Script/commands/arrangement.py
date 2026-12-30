@@ -4,6 +4,7 @@ import traceback
 from typing import TYPE_CHECKING
 
 from ..host import LiveHost, Payload
+from ..production_core import bounded
 from ..utils import get_track_by_index, validate_index
 from .session_clips import require_clip, slot_at
 
@@ -19,6 +20,31 @@ def arrangement_clip_at(track: "Track", index: int) -> "Clip":
     if index >= len(clips):
         raise IndexError("Arrangement clip index out of range")
     return clips[index]
+
+
+def _require_empty_span(track: "Track", start: float, length: float) -> None:
+    """Check the complete destination immediately before Live can replace material."""
+    start = bounded(start, "start_time", 0, 1e9)
+    end = start + bounded(length, "length", 1e-8, 1e9)
+    if end <= start:
+        raise ValueError("Invalid Arrangement span")
+    clips = getattr(track, "arrangement_clips", None)
+    expected = len(clips) if clips is not None else 0
+    if clips is None or expected > 4096:
+        raise ValueError("Cannot safely verify the full Arrangement destination")
+    scanned = 0
+    for scanned, existing in enumerate(clips, 1):
+        if scanned > expected:
+            raise ValueError("Arrangement clip count changed during inspection")
+        left = bounded(existing.start_time, "clip start", -1e9, 1e9)
+        # A clip's loop length can be shorter than its actual Arrangement span.
+        right = bounded(getattr(existing, "end_time", None), "clip end", left, 1e9)
+        if right <= left:
+            raise ValueError("Invalid existing Arrangement clip span")
+        if left < end and start < right:
+            raise ValueError("Destination overlaps an existing Arrangement clip")
+    if scanned != expected or len(clips) != expected:
+        raise ValueError("Incomplete Arrangement occupancy scan")
 
 
 class ArrangementMixin(LiveHost):
@@ -79,6 +105,7 @@ class ArrangementMixin(LiveHost):
 
             # Try direct arrangement clip creation (Live 11.1+)
             if hasattr(track, "create_midi_clip"):
+                _require_empty_span(track, start_time, length)
                 # create_midi_clip(start_time, length) - times in beats
                 clip = track.create_midi_clip(float(start_time), float(length))
                 return {
@@ -107,6 +134,9 @@ class ArrangementMixin(LiveHost):
                 )
 
             clip = require_clip(slot_at(track, clip_index), f"No clip in slot {clip_index}")
+            if not clip.is_midi_clip and not getattr(clip, "warping", False):
+                raise ValueError("Cannot verify an unwarped audio clip's duration in beats")
+            _require_empty_span(track, destination_time, clip.length)
             track.duplicate_clip_to_arrangement(clip, float(destination_time))
 
             return {

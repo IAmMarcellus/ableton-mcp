@@ -75,7 +75,7 @@ class TracksMixin(DeviceClient):
 
             # Add arm property only for regular tracks (not return tracks)
             if not is_return_track:
-                track_info["arm"] = track.arm
+                track_info["arm"] = track.arm if getattr(track, "can_be_armed", True) else False
 
             return track_info
         except Exception as e:
@@ -88,7 +88,7 @@ class TracksMixin(DeviceClient):
         if index > len(self._song.tracks):
             raise IndexError("Track insertion index out of range")
 
-    def _create_midi_track(self, index: int) -> Payload:
+    def _create_midi_track(self, index: int, name: str = "") -> Payload:
         """Create a new MIDI track at the specified index"""
         try:
             self._validate_insertion_index(index)
@@ -98,13 +98,15 @@ class TracksMixin(DeviceClient):
             new_track_index = len(self._song.tracks) - 1 if index == -1 else index
             new_track = self._song.tracks[new_track_index]
 
+            if name:
+                new_track.name = name
             result = {"index": new_track_index, "name": new_track.name}
             return result
         except Exception as e:
             self.log_message("Error creating MIDI track: " + str(e))
             raise
 
-    def _create_audio_track(self, index: int) -> Payload:
+    def _create_audio_track(self, index: int, name: str = "") -> Payload:
         """Create a new audio track at the specified index"""
         try:
             self._validate_insertion_index(index)
@@ -114,6 +116,8 @@ class TracksMixin(DeviceClient):
             new_track_index = len(self._song.tracks) - 1 if index == -1 else index
             new_track = self._song.tracks[new_track_index]
 
+            if name:
+                new_track.name = name
             result = {
                 "index": new_track_index,
                 "name": new_track.name,
@@ -125,7 +129,7 @@ class TracksMixin(DeviceClient):
             self.log_message("Error creating audio track: " + str(e))
             raise
 
-    def _create_return_track(self) -> Payload:
+    def _create_return_track(self, name: str = "") -> Payload:
         """Create a new return track"""
         try:
             # Create the return track
@@ -135,6 +139,8 @@ class TracksMixin(DeviceClient):
             new_return_track_index = len(self._song.return_tracks) - 1
             new_return_track = self._song.return_tracks[new_return_track_index]
 
+            if name:
+                new_return_track.name = name
             result = {"index": new_return_track_index, "name": new_return_track.name}
             return result
         except Exception as e:

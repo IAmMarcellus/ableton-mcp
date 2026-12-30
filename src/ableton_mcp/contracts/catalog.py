@@ -3,6 +3,7 @@ from collections.abc import Iterable
 from copy import deepcopy
 
 from ableton_mcp.contracts.models import ActionSpec, ToolCatalog, ToolSpec, action_help
+from ableton_mcp.contracts.production import ADDITIONS, EXTENSIONS
 
 TOOL_CONTRACT_SCHEMA_VERSION = 1
 
@@ -571,6 +572,15 @@ TOOL_CONTRACTS: list[ToolSpec] = [
         ],
     ),
 ]
+
+
+for _entry in TOOL_CONTRACTS:
+    _entry["actions"].extend(EXTENSIONS.get(_entry["name"], []))
+    if _entry["name"] == "arrangement_clip_management":
+        for _selector in _entry["actions"]:
+            if _selector["name"] == "delete_clip":
+                _selector["optional_params"].extend(["target_id", "clip_id"])
+TOOL_CONTRACTS.extend(ADDITIONS)
 
 
 def tool_contract_catalog() -> ToolCatalog:

@@ -4,6 +4,7 @@ import pytest
 
 from AbletonMCP_Remote_Script.drum_rack import DrumRackMixin
 from AbletonMCP_Remote_Script.track import TrackMixin
+from tests.helpers.live import complete, immediate
 
 
 class FakeDevice:
@@ -128,7 +129,7 @@ class FakeDrumRackScript(DrumRackMixin):
         return self._application
 
     def _validate_browser_uris(self, uris):
-        return {uri: FakeItem(uri.rsplit("#", 1)[-1]) for uri in uris}
+        return immediate({uri: FakeItem(uri.rsplit("#", 1)[-1]) for uri in uris})
 
     def _get_device_type(self, device):
         if getattr(device, "class_name", "") == "DrumGroupDevice":
@@ -196,8 +197,10 @@ def test_drum_rack_update_reports_top_level_side_effect_without_deleting_rack():
     rack = FakeDrumRack([FakePad(36, [])])
     script = FakeDrumRackScript(rack, side_effect="append_top_level")
 
-    result = script._update_drum_rack_pads(
-        0, 0, [{"type": "set", "note": 36, "uri": "query:Synths#DS%20Kick"}]
+    result = complete(
+        script._update_drum_rack_pads(
+            0, 0, [{"type": "set", "note": 36, "uri": "query:Synths#DS%20Kick"}]
+        )
     )
 
     operation = result["operations"][0]
@@ -213,8 +216,10 @@ def test_drum_rack_update_reports_replaced_rack_side_effect_without_raising():
     rack = FakeDrumRack([FakePad(36, [])])
     script = FakeDrumRackScript(rack, side_effect="replace_rack")
 
-    result = script._update_drum_rack_pads(
-        0, 0, [{"type": "set", "note": 36, "uri": "query:Synths#DS%20Kick"}]
+    result = complete(
+        script._update_drum_rack_pads(
+            0, 0, [{"type": "set", "note": 36, "uri": "query:Synths#DS%20Kick"}]
+        )
     )
 
     operation = result["operations"][0]
@@ -232,6 +237,6 @@ def test_invalid_note_in_later_operation_cannot_clear_an_earlier_pad(note):
     operations = [{"type": "clear", "note": 36}, {"type": "clear", "note": note}]
 
     with pytest.raises(ValueError, match="integer"):
-        script._update_drum_rack_pads(0, 0, operations)
+        complete(script._update_drum_rack_pads(0, 0, operations))
 
     assert len(pad.chains) == 1
