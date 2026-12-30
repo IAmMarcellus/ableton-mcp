@@ -18,7 +18,7 @@ def audio(action, **params):
 
 def test_missing_dependencies_are_optional(monkeypatch):
     monkeypatch.setattr(offline, "find_spec", lambda module: None)
-    monkeypatch.setattr(loopback.sys, "platform", "linux")
+    monkeypatch.setattr(loopback, "sys", SimpleNamespace(platform="linux"))
     assert offline.capabilities() == {"analysis": False, "loopback": False}
     with pytest.raises(RuntimeError, match="analysis"):
         audio("analyze_file", path="example.wav")
@@ -31,8 +31,9 @@ def test_missing_dependencies_are_optional(monkeypatch):
 
 @pytest.fixture
 def virtual_device(monkeypatch):
-    monkeypatch.setattr(loopback.sys, "platform", "darwin")
-    monkeypatch.setattr(loopback.shutil, "which", lambda _: "ffmpeg")
+    # The worker imports MCP lazily. Keep its platform-specific imports native.
+    monkeypatch.setattr(loopback, "sys", SimpleNamespace(platform="darwin"))
+    monkeypatch.setattr(loopback, "shutil", SimpleNamespace(which=lambda _: "ffmpeg"))
     monkeypatch.delenv("ABLETON_MCP_LOOPBACK_DEVICE", raising=False)
     devices = """[AVFoundation indev @ 0x5] AVFoundation video devices:
 [AVFoundation indev @ 0x5] [0] BlackHole camera
